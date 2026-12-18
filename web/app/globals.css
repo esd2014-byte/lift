@@ -577,6 +577,33 @@ th:last-child {
 .exnums .sep {
   color: var(--muted);
 }
+/* Where the Voltra sits: said once, where it changes, not on every row. */
+.mountline {
+  margin: 12px 0 2px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.mountline + .ex {
+  border-top: 0;
+}
+.exnums .cable {
+  color: var(--ink-2);
+}
+.rpehelp {
+  margin-top: 12px;
+  font-size: 0.84rem;
+  color: var(--ink-2);
+}
+.rpehelp summary {
+  cursor: pointer;
+  color: var(--muted);
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
 .ss {
   display: inline-grid;
   place-items: center;

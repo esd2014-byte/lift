@@ -11,6 +11,8 @@ import {
   type SessionItem,
 } from "./voltra";
 import { voltraTitle } from "./session";
+import { cableSetting } from "./stations";
+import { voltraMaxLb } from "./voltraLimits";
 import type { BriefData, Row } from "./types";
 
 /**
@@ -119,10 +121,13 @@ export type VoltraPushResult = {
 
 export async function pushVoltraSession(brief: BriefData, variantKey: string): Promise<VoltraPushResult> {
   try {
-    const [mapRaw, libRaw] = await Promise.all([
+    const [mapRaw, libRaw, equipRaw] = await Promise.all([
       readFile("scripts/voltra_mapping.yaml"),
       readFile("library/exercises.yaml"),
+      readFile("gym/equipment.yaml"),
     ]);
+    // Over the single-cable ceiling the doubler is on, so the device is set to half.
+    const maxLb = voltraMaxLb(equipRaw);
     if (!mapRaw) return { ok: false, error: "voltra_mapping.yaml missing" };
     const mapping = parse(mapRaw) as Mapping;
     const byName = libraryIds(libRaw);
@@ -143,7 +148,7 @@ export async function pushVoltraSession(brief: BriefData, variantKey: string): P
       }
       const { sets, reps } = parseReps(row.reps);
       const { lb, guessed } = resolveLoad(row);
-      const load = clampLoad(lb);
+      const load = clampLoad(cableSetting(lb, maxLb).deviceLb);
       if (guessed) guessedLoads.push(`${row.name} @ ${load} lb`);
 
       items.push(

@@ -284,7 +284,7 @@ export function programBrief(
         }))
       : []),
   ];
-  const quickRows = programRows(day.blocks.slice(0, 1), library, { sets: 3, unavailable: extra.unavailable });
+  const quickRows = programRows(quickBlocks(day.blocks), library, { sets: 3, unavailable: extra.unavailable });
   const longer = day.minutes ? `${day.minutes[1]}-${day.minutes[1] + 15} min` : "";
   return {
     date,
@@ -315,8 +315,8 @@ export function programBrief(
       },
       minimum: {
         label: "Quick",
-        meta: "the first block, 3 sets",
-        duration: "15 min",
+        meta: "the first lifts, 3 sets each",
+        duration: "15-20 min",
         hevy_routine: routine,
         note: null,
         rows: quickRows,
@@ -331,6 +331,22 @@ export function programBrief(
       },
     },
   };
+}
+
+/**
+ * Quick is still a workout: blocks from the top until there are at least two lifts
+ * (a superset counts as two). One lift for eight minutes wasn't worth starting.
+ */
+export const QUICK_MIN_LIFTS = 2;
+export function quickBlocks<B extends { exercise?: string; superset?: string[] }>(blocks: B[]): B[] {
+  const out: B[] = [];
+  let lifts = 0;
+  for (const b of blocks) {
+    if (lifts >= QUICK_MIN_LIFTS) break;
+    out.push(b);
+    lifts += b.superset?.length ?? (b.exercise ? 1 : 0);
+  }
+  return out;
 }
 
 /** The coach's alternate for a day, in the brief's shape, tagged as the coach's. */
