@@ -14,6 +14,8 @@ export type Row = {
    * lib/loadGuess.ts), so today is a calibration day for it.
    */
   calibration?: import("./loadGuess").Calibration;
+  /** Ramp-up sets before this lift: true or false from the brief; unset, lib/warmups.ts decides. */
+  ramp?: boolean;
 };
 
 export type Variant = {
@@ -27,6 +29,8 @@ export type Variant = {
    */
   hevy_routine?: string;
   note?: { kind: "accent" | "warn"; text: string } | null;
+  /** The coach's warm-up drills, by name (lib/warmups.ts). Omitted: the app picks. */
+  warmup?: string[];
   rows: Row[];
 };
 

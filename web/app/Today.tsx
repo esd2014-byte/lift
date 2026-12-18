@@ -8,6 +8,7 @@ import { didntSave, postJson } from "@/lib/postJson";
 import { dayTitle, hevyTitle, isVoltraRow, variantName, voltraTitle, workoutDay } from "@/lib/session";
 import { programDayTitle } from "@/lib/programDay";
 import { cableSetting, shortStation, voltraMount } from "@/lib/stations";
+import { rampRows, rampSets, rampText, warmupsFor } from "@/lib/warmups";
 import { SESSION_MAX_LB } from "@/lib/voltraLimits";
 
 /** One tap for the usual reasons; the text box is for anything else. */
@@ -137,6 +138,8 @@ export default function Today({
   const calibrating = (v?.rows ?? []).filter((r) => r.calibration).length;
   const voltraRows = (v?.rows ?? []).filter(isVoltraRow).length;
   const hevyRows = (v?.rows ?? []).length - voltraRows;
+  // Rows that get ramp-up sets, by identity: the list below regroups them.
+  const rampedRows = new Set([...rampRows(v?.rows ?? [])].map((i) => v!.rows[i]));
   const hevyName = hevyTitle(day, active, v);
   const voltraName = voltraRows ? voltraTitle(data.date) : null;
   const isRunning = phase === "running" || phase === "confirm-end" || phase === "ending";
@@ -527,6 +530,17 @@ export default function Today({
           {/* One card row per exercise: at 360px a four-column table squeezed the names
               and notes into a strip. A superset is its own boxed group, so two supersets in
               a row read as two, not one long rail. */}
+          <section className="warmup" aria-label="Warm-up">
+            <h3>Warm-up</h3>
+            <ol>
+              {warmupsFor(v).map((w, i) => (
+                <li key={i}>
+                  <span className="wname">{w.name}</span>
+                  {w.dose && <span className="wdose num">{w.dose}</span>}
+                </li>
+              ))}
+            </ol>
+          </section>
           <details className="rpehelp">
             <summary>How rep ranges work</summary>
             Use the weight shown and stop each set at the RPE (RPE 8 = about 2 reps left). Past the top of the range
@@ -534,7 +548,7 @@ export default function Today({
           </details>
           <ol className="exlist">
             {withMounts(groups(v.rows)).map(({ g, mount }, gi) => (
-              <MountAndGroup key={gi} g={g} mount={mount} maxLb={voltraMaxLb} />
+              <MountAndGroup key={gi} g={g} mount={mount} maxLb={voltraMaxLb} ramped={rampedRows} />
             ))}
           </ol>
 
@@ -634,10 +648,13 @@ function MountAndGroup({
   g,
   mount,
   maxLb,
+  ramped,
 }: {
   g: { superset: string | null; rows: Row[] };
   mount: string | null;
   maxLb: number;
+  /** Rows that get ramp-up sets. */
+  ramped: Set<Row>;
 }) {
   return (
     <>
@@ -646,12 +663,12 @@ function MountAndGroup({
         <li className="ssgroup" aria-label={`Superset ${g.superset}`}>
           <ol>
             {g.rows.map((r, i) => (
-              <ExRow key={i} r={r} maxLb={maxLb} />
+              <ExRow key={i} r={r} maxLb={maxLb} ramp={ramped.has(r)} />
             ))}
           </ol>
         </li>
       ) : (
-        <ExRow r={g.rows[0]} maxLb={maxLb} />
+        <ExRow r={g.rows[0]} maxLb={maxLb} ramp={ramped.has(g.rows[0])} />
       )}
     </>
   );
@@ -663,7 +680,7 @@ const isRepRange = (reps: string) => /\d\s*[-–]\s*\d+\s*$/.test(reps.trim());
 /** The app works out the doubler itself; a note about it is noise. */
 const keepNote = (note: string | undefined) => (note && !/doubler/i.test(note) ? note : null);
 
-function ExRow({ r, maxLb }: { r: Row; maxLb: number }) {
+function ExRow({ r, maxLb, ramp }: { r: Row; maxLb: number; ramp: boolean }) {
   const voltra = isVoltraRow(r);
   const station = voltra ? null : shortStation(r.station);
   const load = typeof r.load_lb === "number" ? r.load_lb : null;
@@ -707,6 +724,9 @@ function ExRow({ r, maxLb }: { r: Row; maxLb: number }) {
           </>
         )}
       </p>
+      {ramp && load != null && rampSets(load, r.name).length > 0 && (
+        <p className="ramp num">Ramp-up: {rampText(rampSets(load, r.name))}</p>
+      )}
       {note && <p className="exnote">{note}</p>}
       {r.calibration && (
         <div className="calib">

@@ -214,10 +214,11 @@ export function sessionItem(o: {
   reps: number;
   restSec: number;
   oneArm: boolean;
+  /** Ramp-up sets, lightest first: tagged Warm-up so the device doesn't count them as work. */
+  ramp?: Array<{ lb: number; reps: number }>;
 }): SessionItem {
   const baseValue = clampLoad(o.lb);
   const restTime = clampRest(o.restSec);
-  const repCount = Math.max(1, Math.min(99, Math.round(o.reps)));
   const sets = Math.max(1, Math.round(o.sets)) * (o.oneArm ? 2 : 1);
   return {
     itemGroupPosition: o.position,
@@ -243,13 +244,26 @@ export function sessionItem(o: {
       dropSetTargetReps: null,
       dropSetZeroPosition: null,
     },
-    itemDetails: Array.from({ length: sets }, (_, i) => ({
-      position: i + 1,
-      repCount,
-      restTime,
-      tag: 0,
-      modeConfig: { baseValue, direction: o.oneArm ? (((i % 2) + 1) as 1 | 2) : 0, assistantSwitch: null, ...DISABLED },
-    })),
+    itemDetails: [
+      // One per side for a one-arm item, like the working sets.
+      ...(o.ramp ?? []).flatMap((r) => Array.from({ length: o.oneArm ? 2 : 1 }, () => ({ ...r, tag: 1 as const }))),
+      ...Array.from({ length: sets }, () => ({ lb: o.lb, reps: o.reps, tag: 0 as const })),
+    ].map((s, i) => {
+      const value = clampLoad(s.lb);
+      return {
+        position: i + 1,
+        repCount: Math.max(1, Math.min(99, Math.round(s.reps))),
+        // A ramp-up set needs a minute, not a full working rest.
+        restTime: s.tag === 1 ? clampRest(Math.min(60, o.restSec)) : restTime,
+        tag: s.tag,
+        modeConfig: {
+          baseValue: value,
+          direction: o.oneArm ? (((i % 2) + 1) as 1 | 2) : 0,
+          assistantSwitch: null,
+          ...DISABLED,
+        },
+      };
+    }),
   };
 }
 

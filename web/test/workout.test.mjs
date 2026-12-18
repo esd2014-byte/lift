@@ -181,8 +181,11 @@ const eq = (label, got, want) => {
     exercises.map((e) => e.exercise_template_id),
     ["W", "T1", "T2", "T3", "T4"]
   );
-  eq("target weight in kg", exercises[1].sets[0].weight_kg, 24.9);
-  eq("sets and bottom of the rep range", [exercises[1].sets.length, exercises[1].sets[0].reps], [4, 6]);
+  // The first loaded lift is ramped: two warm-up sets, then the working sets.
+  const work = exercises[1].sets.filter((s) => s.type === "normal");
+  eq("ramp-up sets lead the anchor", exercises[1].sets.filter((s) => s.type === "warmup").length, 2);
+  eq("target weight in kg", work[0].weight_kg, 24.9);
+  eq("sets and bottom of the rep range", [work.length, work[0].reps], [4, 6]);
   eq("superset kept when both halves are in Hevy", [exercises[1].superset_id, exercises[2].superset_id], [0, 0]);
   eq("superset cleared when its partner is on the Voltra", exercises[3].superset_id, null);
   eq("timed set", [exercises[4].sets[0].duration_seconds, exercises[4].sets[0].reps], [45, null]);

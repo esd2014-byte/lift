@@ -32,6 +32,7 @@ function row(v: unknown): Row | null {
     rpe,
     load_lb: load,
     ...(str(r.note, 300) ? { note: str(r.note, 300) } : {}),
+    ...(typeof r.ramp === "boolean" ? { ramp: r.ramp } : {}),
   };
 }
 
@@ -52,6 +53,12 @@ function variant(v: unknown, problems: string[], key: string): Variant | null {
       note && (note.kind === "accent" || note.kind === "warn") && str(note.text, 600)
         ? { kind: note.kind, text: str(note.text, 600)! }
         : null,
+    ...((w) => (w.length ? { warmup: w } : {}))(
+      (Array.isArray(x.warmup) ? x.warmup : [])
+        .slice(0, 6)
+        .map((n) => str(n, 80))
+        .filter((n): n is string => Boolean(n))
+    ),
     rows,
   };
 }
