@@ -365,15 +365,20 @@ test("page data: every program day, with loads from history", async () => {
   // Dead Bug: no history, bodyweight - no invented number.
   assert.equal(pull.rows[2].load_lb, undefined);
   // Rule-built variants: Beast adds a set to anchors and the short day's opener; Quick
-  // is the first block; Traveling swaps to the hotel gym with no loads.
+  // keeps blocks from the top until there are two lifts; Traveling swaps to the hotel gym
+  // with no loads.
   const push = day.programDays.A.variants;
   assert.deepEqual(Object.keys(push), ["full", "beast", "minimum", "travel"]);
   assert.equal(push.beast.rows[0].reps, "5 × 6-10");
   assert.match(push.beast.rows.at(-1)!.note ?? "", /finisher from Day C/);
   assert.deepEqual(
-    push.minimum.rows.map((r) => [r.name, r.reps]),
-    [["DB Bench Press", "3 × 6-10"]]
+    push.minimum.rows.slice(0, 2).map((r) => [r.name, r.reps]),
+    [
+      ["DB Bench Press", "3 × 6-10"],
+      ["Cable Single-Arm Press", "3 × 10-15"],
+    ]
   );
+  assert.ok(push.minimum.rows.length >= 2, "Quick is at least two lifts");
   assert.equal(push.travel.rows[0].name, "Chest press machine");
   assert.equal(push.travel.rows[0].load_lb, undefined);
   assert.equal(push.travel.rows[1].name, "Cable Single-Arm Press", "no sub and not a Voltra lift: kept");

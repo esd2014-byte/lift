@@ -7,6 +7,8 @@ import type { WorkoutEntry } from "@/lib/workouts";
 import { didntSave, postJson } from "@/lib/postJson";
 import { dayTitle, hevyTitle, isVoltraRow, variantName, voltraTitle, workoutDay } from "@/lib/session";
 import { programDayTitle } from "@/lib/programDay";
+import { cableSetting, shortStation, voltraMount } from "@/lib/stations";
+import { SESSION_MAX_LB } from "@/lib/voltraLimits";
 
 /** One tap for the usual reasons; the text box is for anything else. */
 const REST_REASONS = ["Travel", "Sick", "Sore", "No time", "Family"];
@@ -16,7 +18,7 @@ const ORDER = ["full", "beast", "minimum", "travel"] as const;
 const FALLBACK_META: Record<string, string> = {
   full: "the workout day as written",
   beast: "more than planned",
-  minimum: "the one thing that counts",
+  minimum: "the first lifts, 3 sets each",
   travel: "hotel gym or no kit",
 };
 
@@ -46,6 +48,7 @@ export default function Today({
   workouts,
   voltraUnnamedRecent,
   hevyLeftOpen,
+  voltraMaxLb,
 }: {
   data: BriefData;
   /** Every program day, built from the program: the choices beyond the coach's pick. */
@@ -62,6 +65,8 @@ export default function Today({
   voltraUnnamedRecent: number;
   /** Date of a recent Hevy workout that ran far too long (left open), if any. */
   hevyLeftOpen: string | null;
+  /** The Voltra's single-cable ceiling: above it, the doubler. */
+  voltraMaxLb: number;
 }) {
   const router = useRouter();
   const running = workouts.filter((w) => !w.ended_at && !w.closed_unended).at(-1) ?? null;
@@ -277,9 +282,9 @@ export default function Today({
           {!offPlan ? (
             <span className="pill ok">Coach&apos;s pick</span>
           ) : ruleBuilt ? (
-            <span className="pill due">Your pick · from the program</span>
+            <span className="pill due">Your pick</span>
           ) : (
-            <span className="pill accent">Your pick · coach&apos;s version</span>
+            <span className="pill accent">Your pick</span>
           )}
           {data.day_type === "short" && <span className="pill accent">Short day</span>}
           {stale && !offPlan && <span className="pill due">{weekday(data.date)}&apos;s plan</span>}
@@ -310,10 +315,6 @@ export default function Today({
             <span className="current">{offPlan ? `Day ${pickedDay}` : "Coach's pick"}</span>
             <span className="change">Change</span>
           </summary>
-          <p className="hint" style={{ marginTop: 9 }}>
-            The coach&apos;s pick accounts for your injuries, history and ratings. Full days the coach wrote out come in
-            the coach&apos;s own version; the rest are built from the program.
-          </p>
           <div className="variants" style={{ marginTop: 9 }}>
             <button className="variant" data-v="coach" aria-pressed={!offPlan} onClick={() => pickDay(null)}>
               <span className="vname">Coach&apos;s pick</span>
@@ -329,7 +330,6 @@ export default function Today({
                   <span className="vmeta">
                     {d.day_type === "short" ? "short" : "full"}
                     {d.variants.full?.duration && <> · {d.variants.full.duration}</>}
-                    {d.source === "coach" ? " · coach's" : " · from the program"}
                   </span>
                 </button>
               );
@@ -507,12 +507,9 @@ export default function Today({
           )}
 
           {/* ---- the session ---- */}
-          {ruleBuilt && (
+          {ruleBuilt && activeInjuries.length > 0 && (
             <div className="callout warn" style={{ marginTop: 14 }}>
-              <b>Day {pickedDay}, built from the program.</b> The coach didn&apos;t write this day out, so its
-              adjustments aren&apos;t in it: no injury swaps, no extra RPE caps, no swaps for lifts you dislike.
-              {activeInjuries.length > 0 && <> Go by feel around: {activeInjuries.join("; ")}.</>} Tomorrow&apos;s brief
-              sees what you picked.
+              No injury adjustments on this day. Go by feel: {activeInjuries.join("; ")}.
             </div>
           )}
           {v.note && (
@@ -530,28 +527,22 @@ export default function Today({
           {/* One card row per exercise: at 360px a four-column table squeezed the names
               and notes into a strip. A superset is its own boxed group, so two supersets in
               a row read as two, not one long rail. */}
+          <details className="rpehelp">
+            <summary>How rep ranges work</summary>
+            Use the weight shown and stop each set at the RPE (RPE 8 = about 2 reps left). Past the top of the range
+            before that: heavier next time. RPE 8 before the bottom: too heavy.
+          </details>
           <ol className="exlist">
-            {groups(v.rows).map((g, gi) =>
-              g.superset ? (
-                <li key={gi} className="ssgroup" aria-label={`Superset ${g.superset}`}>
-                  <ol>
-                    {g.rows.map((r, i) => (
-                      <ExRow key={i} r={r} />
-                    ))}
-                  </ol>
-                </li>
-              ) : (
-                <ExRow key={gi} r={g.rows[0]} />
-              )
-            )}
+            {withMounts(groups(v.rows)).map(({ g, mount }, gi) => (
+              <MountAndGroup key={gi} g={g} mount={mount} maxLb={voltraMaxLb} />
+            ))}
           </ol>
 
           {/* ---- where to log it ---- */}
           <p className="handoff" style={{ marginTop: 16 }}>
             {hevyRows > 0 && voltraRows > 0 ? (
               <>
-                <b>{hevyRows}</b> in Hevy, <b>{voltraRows}</b> on the Voltra. In a superset, do the cable set, then the
-                dumbbell set during the Voltra&apos;s rest, and tick it in Hevy.
+                <b>{hevyRows}</b> in Hevy, <b>{voltraRows}</b> on the Voltra.
               </>
             ) : voltraRows > 0 ? (
               <>Everything today is on the Voltra.</>
@@ -593,9 +584,7 @@ export default function Today({
               ) : (
                 <>Look for these names in each app.</>
               )
-            ) : (
-              <>Start writes these into each app with today&apos;s weights, so they&apos;re waiting when you open it.</>
-            )}
+            ) : null}
           </p>
           {hevyLeftOpen && (
             <p className="hint warn-text">
@@ -627,8 +616,59 @@ function groups(rows: Row[]): Array<{ superset: string | null; rows: Row[] }> {
   return out;
 }
 
-function ExRow({ r }: { r: Row }) {
-  const where = isVoltraRow(r) ? "Voltra" : "Hevy";
+/**
+ * Where the Voltra has to be, said once: before its first exercise and wherever it
+ * moves. Rows themselves just say "Voltra".
+ */
+function withMounts(gs: Array<{ superset: string | null; rows: Row[] }>) {
+  let at: string | null = null;
+  return gs.map((g) => {
+    const m = g.rows.map((r) => (isVoltraRow(r) ? voltraMount(r.station) : null)).find(Boolean) ?? null;
+    const mount = m && m !== at ? (at ? `Move the Voltra to the ${m}` : `Voltra on the ${m}`) : null;
+    if (m) at = m;
+    return { g, mount };
+  });
+}
+
+function MountAndGroup({
+  g,
+  mount,
+  maxLb,
+}: {
+  g: { superset: string | null; rows: Row[] };
+  mount: string | null;
+  maxLb: number;
+}) {
+  return (
+    <>
+      {mount && <li className="mountline">{mount}</li>}
+      {g.superset ? (
+        <li className="ssgroup" aria-label={`Superset ${g.superset}`}>
+          <ol>
+            {g.rows.map((r, i) => (
+              <ExRow key={i} r={r} maxLb={maxLb} />
+            ))}
+          </ol>
+        </li>
+      ) : (
+        <ExRow r={g.rows[0]} maxLb={maxLb} />
+      )}
+    </>
+  );
+}
+
+/** "4 × 6-10" is a range: the RPE is where to stop. "3 × 8" or "30-45 sec" just reads as is. */
+const isRepRange = (reps: string) => /\d\s*[-–]\s*\d+\s*$/.test(reps.trim());
+
+/** The app works out the doubler itself; a note about it is noise. */
+const keepNote = (note: string | undefined) => (note && !/doubler/i.test(note) ? note : null);
+
+function ExRow({ r, maxLb }: { r: Row; maxLb: number }) {
+  const voltra = isVoltraRow(r);
+  const station = voltra ? null : shortStation(r.station);
+  const load = typeof r.load_lb === "number" ? r.load_lb : null;
+  const cable = voltra && load != null ? cableSetting(load, maxLb) : null;
+  const note = keepNote(r.note);
   return (
     <li className="ex">
       <div className="exhead">
@@ -640,25 +680,34 @@ function ExRow({ r }: { r: Row }) {
         <span className="exname">{r.name}</span>
       </div>
       <div className="station">
-        <span className={`where ${where === "Voltra" ? "where-voltra" : "where-hevy"}`}>{where}</span>
-        {r.station && <> · {r.station}</>}
+        <span className={`where ${voltra ? "where-voltra" : "where-hevy"}`}>{voltra ? "Voltra" : "Hevy"}</span>
+        {station && <> · {station}</>}
       </div>
       <p className="exnums num">
-        {typeof r.load_lb === "number" && (
+        {load != null && (
           <>
-            <b>{r.load_lb} lb</b>
+            <b>{load} lb</b>
+            {cable?.doubled ? (
+              <span className="cable"> · Voltra at {cable.deviceLb}, doubled</span>
+            ) : cable && cable.deviceLb > SESSION_MAX_LB ? (
+              <span className="cable">
+                {" "}
+                · session loads {SESSION_MAX_LB}, dial up to {cable.deviceLb}
+              </span>
+            ) : null}
             {r.calibration && <span className="guess">calibrating</span>}
             <span className="sep"> · </span>
           </>
         )}
-        <b>{r.reps}</b>
+        <b>{isRepRange(r.reps) && !/sec|min/i.test(r.reps) ? `${r.reps} reps` : r.reps}</b>
         {r.rpe != null && r.rpe !== "" && (
           <>
-            <span className="sep"> · </span>RPE <b>{r.rpe}</b>
+            <span className="sep"> · </span>
+            {isRepRange(r.reps) ? "stop at " : ""}RPE <b>{r.rpe}</b>
           </>
         )}
       </p>
-      {r.note && <p className="exnote">{r.note}</p>}
+      {note && <p className="exnote">{note}</p>}
       {r.calibration && (
         <div className="calib">
           {r.load_lb} lb is a starting guess ({r.calibration.basis}). After set 1, go up 5–10 lb if it felt easier than

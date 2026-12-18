@@ -192,9 +192,14 @@ export function clampRest(sec: number) {
   return Math.max(0, Math.min(290, Math.round(sec / 10) * 10));
 }
 
-/** Weight Training accepts 5-230 lb. */
+/**
+ * Weight Training sessions accept 5-230 lb. Same number as SESSION_MAX_LB in
+ * lib/voltraLimits.ts (test/stations.test.ts checks they agree); this file stays
+ * import-free so test/voltra.test.mjs can compile it alone.
+ */
+const SESSION_MAX_LB = 230;
 export function clampLoad(lb: number) {
-  return Math.max(5, Math.min(230, Math.round(lb)));
+  return Math.max(5, Math.min(SESSION_MAX_LB, Math.round(lb)));
 }
 
 /**

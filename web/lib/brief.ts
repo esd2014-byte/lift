@@ -5,6 +5,7 @@ import { parseDayNames } from "./program";
 import { checkBrief } from "./briefCheck";
 import { parseLog, type WorkoutEntry } from "./workouts";
 import { fillLoads, guessInputs, GUESS_PATHS } from "./loadGuess";
+import { voltraMaxLb } from "./voltraLimits";
 import type { BriefData } from "./types";
 import type { DigestSession, VoltraSession } from "./metrics";
 import { parseProgram, programBriefs, type Program } from "./programDay";
@@ -59,6 +60,8 @@ export type DayState = {
   dayNotes: DayNote[];
   gym: { equipment: Equipment | null; exercises: ExerciseCard[] };
   trips: Trip[];
+  /** The Voltra's single-cable ceiling: above it the doubler is on and the device set to half. */
+  voltraMaxLb: number;
 };
 
 function daysBetween(a: string, b: string) {
@@ -224,6 +227,7 @@ export async function loadDay(): Promise<DayState> {
     injuries: parseInjuries(files["logs/injuries.json"] ?? null),
     dayNotes: parseDayNotes(files["logs/day-notes.json"] ?? null),
     gym: { equipment, exercises: exerciseCards(files) },
+    voltraMaxLb: voltraMaxLb(files["gym/equipment.yaml"]),
     trips,
   };
 }

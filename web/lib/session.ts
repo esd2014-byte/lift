@@ -49,9 +49,9 @@ export function dayTitle(brief: BriefData, variant: Variant | undefined, dayName
   return `Day ${brief.day} — ${dayNames[brief.day] ?? brief.day_name}`;
 }
 
-/** Cable work is logged on the device; everything else in Hevy. */
+/** Cable work is logged on the device; everything else in Hevy. The platform is the Voltra's travel platform. */
 export function isVoltraRow(row: Row): boolean {
-  return /voltra|cable/i.test(`${row.name} ${row.station ?? ""}`);
+  return /voltra|cable|platform/i.test(`${row.name} ${row.station ?? ""}`);
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

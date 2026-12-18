@@ -129,6 +129,7 @@ export default async function Page() {
       workouts={state.workouts}
       voltraUnnamedRecent={voltraUnnamedRecent}
       hevyLeftOpen={hevyLeftOpen}
+      voltraMaxLb={state.voltraMaxLb}
     />
   ) : (
     <section>
