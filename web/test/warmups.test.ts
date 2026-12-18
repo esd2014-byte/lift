@@ -6,7 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findWarmup, pickWarmups, rampRows, rampSets, rampText, WARMUPS } from "@/lib/warmups";
+import { findWarmup, pickWarmups, rampRows, rampSets, WARMUPS } from "@/lib/warmups";
 import { buildExercises, warmupExercises } from "@/lib/hevyRoutine";
 import { sessionItem } from "@/lib/voltra";
 import { checkBrief } from "@/lib/briefCheck";
@@ -58,27 +58,35 @@ test("the coach's warm-up wins, matched loosely; unknown drills still show", () 
   assert.equal(new Set(WARMUPS.map((x) => x.id)).size, WARMUPS.length, "ids are unique");
 });
 
-test("ramp-up: light x 10, a third x 5, two thirds x 3, always climbing", () => {
-  assert.deepEqual(rampSets(300, "Voltra Deadlift"), [
-    { lb: 135, reps: 10 },
-    { lb: 200, reps: 3 },
-  ]);
+test("ramp-up: light x 10, then a third and two thirds of the way to the working weight", () => {
   assert.deepEqual(rampSets(215, "Voltra Deadlift"), [
     { lb: 135, reps: 10 },
-    { lb: 145, reps: 3 },
+    { lb: 160, reps: 5 },
+    { lb: 190, reps: 3 },
+  ]);
+  assert.deepEqual(rampSets(300, "Voltra Deadlift"), [
+    { lb: 135, reps: 10 },
+    { lb: 190, reps: 5 },
+    { lb: 245, reps: 3 },
   ]);
   assert.deepEqual(rampSets(180, "Belt squat"), [
     { lb: 45, reps: 10 },
-    { lb: 60, reps: 5 },
-    { lb: 120, reps: 3 },
+    { lb: 90, reps: 5 },
+    { lb: 135, reps: 3 },
   ]);
   // A per-hand dumbbell: 45 would be most of the working weight, so light is a third.
   assert.deepEqual(rampSets(65, "DB Bench Press"), [
     { lb: 20, reps: 10 },
-    { lb: 45, reps: 3 },
+    { lb: 35, reps: 5 },
+    { lb: 50, reps: 3 },
+  ]);
+  // A deadlift barely over 135: steps that round onto each other are dropped.
+  assert.deepEqual(rampSets(145, "Voltra Deadlift"), [
+    { lb: 50, reps: 10 },
+    { lb: 80, reps: 5 },
+    { lb: 115, reps: 3 },
   ]);
   assert.deepEqual(rampSets(35, "DB Curl"), [], "light lifts aren't ramped");
-  assert.equal(rampText(rampSets(180)), "45×10 · 60×5 · 120×3");
 });
 
 test("which lifts ramp: the first heavy lift, anchors, deadlifts; the brief can say otherwise", () => {
@@ -114,6 +122,7 @@ test("Hevy: drills lead as warm-up sets; ramp sets go in as warm-up sets", () =>
     bench.sets.map((s) => [s.type, s.reps]),
     [
       ["warmup", 10],
+      ["warmup", 5],
       ["warmup", 3],
       ["normal", 6],
       ["normal", 6],
@@ -137,8 +146,8 @@ test("Voltra: ramp sets are tagged Warm-up, ahead of the working sets", () => {
     item.itemDetails.map((d) => [d.position, d.tag, d.modeConfig.baseValue, d.repCount, d.restTime]),
     [
       [1, 1, 45, 10, 60],
-      [2, 1, 60, 5, 60],
-      [3, 1, 120, 3, 60],
+      [2, 1, 90, 5, 60],
+      [3, 1, 135, 3, 60],
       [4, 0, 180, 6, 120],
       [5, 0, 180, 6, 120],
       [6, 0, 180, 6, 120],

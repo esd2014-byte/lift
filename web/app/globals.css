@@ -627,11 +627,6 @@ th:last-child {
   color: var(--ink-2);
   white-space: nowrap;
 }
-.ramp {
-  margin: 3px 0 0;
-  font-size: 0.84rem;
-  color: var(--ink-2);
-}
 .rpehelp {
   margin-top: 12px;
   font-size: 0.84rem;

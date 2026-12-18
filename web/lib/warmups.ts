@@ -245,10 +245,11 @@ export function rampRows(rows: Row[]): Set<number> {
 }
 
 /**
- * Light x 10, then 1/3 x 5, then 2/3 x 3, then the working sets. "Light" is 45 lb
- * (135 for a deadlift), unless that's already most of the working weight, in which
- * case it's a third. Each set is heavier than the last and lighter than the working
- * weight; a set that isn't is dropped. Rounded to 5 lb.
+ * Light x 10, then a third of the way from there to the working weight x 5, then
+ * two thirds of the way x 3, then the working sets. A 215 lb deadlift: 135, 160, 190.
+ * "Light" is 45 lb (135 for a deadlift), unless that's already most of the working
+ * weight, in which case it's a third of it. Rounded to 5 lb; a set that rounds onto
+ * the one before or onto the working weight is dropped.
  */
 export function rampSets(workingLb: number, name = ""): RampSet[] {
   if (!(workingLb >= RAMP_MIN_LB)) return [];
@@ -257,8 +258,8 @@ export function rampSets(workingLb: number, name = ""): RampSet[] {
   if (light >= (workingLb * 2) / 3) light = workingLb / 3;
   const plan = [
     { lb: r5(light), reps: 10 },
-    { lb: r5(workingLb / 3), reps: 5 },
-    { lb: r5((workingLb * 2) / 3), reps: 3 },
+    { lb: r5(light + (workingLb - light) / 3), reps: 5 },
+    { lb: r5(light + ((workingLb - light) * 2) / 3), reps: 3 },
   ];
   const out: RampSet[] = [];
   for (const s of plan) {
@@ -267,9 +268,4 @@ export function rampSets(workingLb: number, name = ""): RampSet[] {
     out.push(s);
   }
   return out;
-}
-
-/** "45×10 · 75×5 · 145×3" */
-export function rampText(sets: RampSet[]): string {
-  return sets.map((s) => `${s.lb}×${s.reps}`).join(" · ");
 }
