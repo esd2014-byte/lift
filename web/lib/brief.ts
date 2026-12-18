@@ -6,6 +6,7 @@ import { checkBrief } from "./briefCheck";
 import { parseLog, type WorkoutEntry } from "./workouts";
 import { fillLoads, guessInputs, GUESS_PATHS } from "./loadGuess";
 import { voltraMaxLb } from "./voltraLimits";
+import { applyCorrections, parseCorrections, type Correction } from "./corrections";
 import type { BriefData } from "./types";
 import type { DigestSession, VoltraSession } from "./metrics";
 import { parseProgram, programBriefs, type Program } from "./programDay";
@@ -60,6 +61,8 @@ export type DayState = {
   dayNotes: DayNote[];
   gym: { equipment: Equipment | null; exercises: ExerciseCard[] };
   trips: Trip[];
+  /** The athlete's fixes to the logs, already applied to `sessions` and `voltraSessions`. */
+  corrections: Correction[];
   /** The Voltra's single-cable ceiling: above it the doubler is on and the device set to half. */
   voltraMaxLb: number;
 };
@@ -106,6 +109,7 @@ export async function loadDay(): Promise<DayState> {
       "logs/workouts.json",
       "logs/injuries.json",
       "logs/day-notes.json",
+      "logs/corrections.json",
       "athlete/profile.yaml",
       "program/travel.yaml",
       "logs/trips.json",
@@ -118,6 +122,9 @@ export async function loadDay(): Promise<DayState> {
   const voltra = parseJson<{ synced_at: string; unnamed_count: number; sessions: VoltraSession[] }>(
     files["logs/voltra/recent.json"]
   );
+  // What the athlete fixed by hand wins over what the apps recorded, everywhere.
+  const corrections = parseCorrections(files["logs/corrections.json"] ?? null);
+  const fixed = applyCorrections(hevy?.sessions ?? [], voltra?.sessions ?? [], corrections);
   const bwCsv = files["logs/bodyweight.csv"];
   const measCsv = files["logs/measurements.csv"];
   const restLog = parseJson<Array<{ date: string; reason: string }>>(files["logs/rest-days.json"]);
@@ -209,9 +216,9 @@ export async function loadDay(): Promise<DayState> {
     briefData,
     stale: briefDate !== today,
     generatedAt: briefData?.generated_at ?? null,
-    sessions: hevy?.sessions ?? [],
+    sessions: fixed.hevy,
     hevySyncedAt: hevy?.synced_at ?? null,
-    voltraSessions: voltra?.sessions ?? [],
+    voltraSessions: fixed.voltra,
     voltraSyncedAt: voltra?.synced_at ?? null,
     voltraUnnamed: voltra?.unnamed_count ?? 0,
     bodyweight: { logged, skipped, rolling7, days, last, atStart },
@@ -226,6 +233,7 @@ export async function loadDay(): Promise<DayState> {
     goals: parseGoals(files["athlete/profile.yaml"] ?? null),
     injuries: parseInjuries(files["logs/injuries.json"] ?? null),
     dayNotes: parseDayNotes(files["logs/day-notes.json"] ?? null),
+    corrections,
     gym: { equipment, exercises: exerciseCards(files) },
     voltraMaxLb: voltraMaxLb(files["gym/equipment.yaml"]),
     trips,

@@ -1555,3 +1555,73 @@ input.wideinput,
 .gymfields.two {
   grid-template-columns: 1fr 1fr;
 }
+
+/* Last session: every exercise from both apps, set by set, each one fixable. */
+.logged {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.logex {
+  padding: 9px 0;
+  border-top: 1px solid var(--border);
+}
+.logex:first-child {
+  border-top: 0;
+}
+.logexhead {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.logexhead .fix {
+  margin-left: auto;
+  min-height: 44px;
+  padding: 0 4px;
+}
+.setline {
+  margin: 2px 0 0;
+  font-size: 0.9rem;
+  color: var(--ink);
+}
+.setline .warm {
+  color: var(--muted);
+}
+.editor {
+  margin-top: 8px;
+}
+.setedit {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+}
+.setedit li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+}
+.setedit .setin {
+  flex: 0 0 4.6em;
+  width: 4.6em;
+  padding: 9px 8px;
+}
+.editor .setin.wide {
+  width: 100%;
+  margin-bottom: 8px;
+}
+.setedit .setno {
+  width: 1.2em;
+  color: var(--muted);
+}
+.setedit .warmcheck {
+  margin: 0;
+  font-size: 0.8rem;
+}
+.editbtns {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}

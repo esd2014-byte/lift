@@ -1,6 +1,7 @@
 import { publicMessage } from "./errors";
 import { listWorkouts as listHevy, workoutCount } from "./hevy";
-import { listWorkouts as listVoltra } from "./voltra";
+import { listWorkouts as listVoltra, listWorkoutSets, type VoltraSet } from "./voltra";
+import type { LoggedSet } from "./metrics";
 import { writeFile } from "./store";
 import { localDateOf, todayISO } from "./date";
 
@@ -19,6 +20,42 @@ export const LEFT_OPEN_MINUTES = 240;
 
 export type SyncResult = { source: "hevy" | "voltra"; ok: boolean; workouts?: number; error?: string };
 
+/** How far back the digests keep every set; older sessions keep the summary only. */
+export const SET_DETAIL_DAYS = 14;
+
+const withinDays = (date: string, days: number) =>
+  (Date.parse(`${todayISO()}T12:00:00Z`) - Date.parse(`${date}T12:00:00Z`)) / 86400000 < days;
+
+/**
+ * Beyond+ doesn't record which sets were warm-ups. Lift's ramp-up sets are the
+ * lighter ones before the first set at the session's top weight, so those are marked.
+ */
+export function voltraSetList(sets: VoltraSet[]): LoggedSet[] {
+  const lbs = sets.map((s) => s.baseWeightLbs ?? 0);
+  const top = Math.max(0, ...lbs);
+  const firstTop = lbs.findIndex((lb) => lb === top);
+  return sets.map((s, i) => ({
+    lb: s.baseWeightLbs ?? null,
+    reps: s.repCount ?? null,
+    ...(i < firstTop && (s.baseWeightLbs ?? 0) < top ? { warmup: true } : {}),
+  }));
+}
+
+/** At most `n` at a time: a dozen workouts' sets shouldn't be a dozen calls at once. */
+async function mapLimit<T, U>(items: T[], n: number, fn: (x: T) => Promise<U>): Promise<U[]> {
+  const out: U[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(n, items.length) }, async () => {
+      while (next < items.length) {
+        const i = next++;
+        out[i] = await fn(items[i]);
+      }
+    })
+  );
+  return out;
+}
+
 export async function syncHevy(why: string): Promise<SyncResult> {
   try {
     const [workouts, total] = await Promise.all([listHevy(40), workoutCount().catch(() => null)]);
@@ -29,8 +66,10 @@ export async function syncHevy(why: string): Promise<SyncResult> {
     // in Hevy, which remains the system of record.
     const sessions = workouts.map((w) => {
       const minutes = w.end_time ? Math.round((Date.parse(w.end_time) - Date.parse(w.start_time)) / 60000) : null;
+      const date = localDateOf(w.start_time);
+      const detail = withinDays(date, SET_DETAIL_DAYS);
       return {
-        date: localDateOf(w.start_time),
+        date,
         start: w.start_time,
         minutes,
         // Hevy's timer keeps running until the workout is finished in the app. A
@@ -47,7 +86,8 @@ export async function syncHevy(why: string): Promise<SyncResult> {
           );
           return {
             name: e.title,
-            sets: done.length,
+            // Working sets: warm-up and ramp-up sets aren't work.
+            sets: done.filter((s) => s.type !== "warmup").length,
             top: top
               ? {
                   lb: top.weight_kg ? Math.round(top.weight_kg * KG_TO_LB) : null,
@@ -57,6 +97,17 @@ export async function syncHevy(why: string): Promise<SyncResult> {
                 }
               : null,
             notes: e.notes || undefined,
+            ...(detail
+              ? {
+                  set_list: done.map((s) => ({
+                    lb: s.weight_kg ? Math.round(s.weight_kg * KG_TO_LB) : null,
+                    reps: s.reps ?? null,
+                    ...(s.rpe != null ? { rpe: s.rpe } : {}),
+                    ...(s.duration_seconds != null ? { seconds: s.duration_seconds } : {}),
+                    ...(s.type === "warmup" ? { warmup: true } : {}),
+                  })),
+                }
+              : {}),
           };
         }),
       };
@@ -107,6 +158,19 @@ export async function syncVoltra(why: string): Promise<SyncResult> {
       avg_velocity_mm_s: w.avgPullVelocityMmS ?? null,
       volume_lb: w.totalPullVolumeLbs ?? null,
     }));
+
+    // Every set for the last two weeks. A workout whose sets can't be read keeps its
+    // summary; it never fails the sync.
+    const recent = sessions.filter((s) => withinDays(s.date, SET_DETAIL_DAYS));
+    const lists = await mapLimit(recent, 4, (s) =>
+      listWorkoutSets(s.id).then(voltraSetList, (err: unknown) => {
+        console.warn("voltra sets failed", s.id, err);
+        return null;
+      })
+    );
+    recent.forEach((s, i) => {
+      if (lists[i]?.length) (s as typeof s & { set_list?: LoggedSet[] }).set_list = lists[i]!;
+    });
 
     const payload = {
       synced_at: new Date().toISOString(),

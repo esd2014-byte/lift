@@ -64,6 +64,7 @@ export type Workout = {
     title: string;
     notes?: string;
     sets: Array<{
+      type?: string;
       weight_kg?: number | null;
       reps?: number | null;
       rpe?: number | null;
