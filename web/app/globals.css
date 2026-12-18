@@ -592,6 +592,41 @@ th:last-child {
 .exnums .cable {
   color: var(--ink-2);
 }
+/* The day's warm-up drills: a compact list above the session. */
+.warmup {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.warmup h3 {
+  margin: 0 0 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.warmup ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.warmup li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 0;
+  font-size: 0.92rem;
+}
+.warmup .wname {
+  color: var(--ink);
+}
+.warmup .wdose {
+  color: var(--ink-2);
+  white-space: nowrap;
+}
 .rpehelp {
   margin-top: 12px;
   font-size: 0.84rem;

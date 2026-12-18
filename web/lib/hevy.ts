@@ -148,11 +148,12 @@ export async function createExerciseTemplate(spec: {
   title: string;
   muscle_group: string;
   equipment_category: string;
+  exercise_type?: string;
 }): Promise<void> {
   await send("POST", "/exercise_templates", {
     exercise: {
       title: spec.title,
-      exercise_type: "weight_reps",
+      exercise_type: spec.exercise_type ?? "weight_reps",
       muscle_group: spec.muscle_group,
       equipment_category: spec.equipment_category,
     },

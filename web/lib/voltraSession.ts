@@ -10,8 +10,9 @@ import {
   sessionPayload,
   type SessionItem,
 } from "./voltra";
-import { voltraTitle } from "./session";
+import { isVoltraRow, voltraTitle } from "./session";
 import { cableSetting } from "./stations";
+import { rampRows, rampSets } from "./warmups";
 import { voltraMaxLb } from "./voltraLimits";
 import type { BriefData, Row } from "./types";
 
@@ -137,18 +138,26 @@ export async function pushVoltraSession(brief: BriefData, variantKey: string): P
     const skipped: string[] = [];
     const guessedLoads: string[] = [];
     let position = 1;
+    const rows = variant?.rows ?? [];
+    const ramped = rampRows(rows);
 
-    for (const row of variant?.rows ?? []) {
+    for (const [index, row] of rows.entries()) {
       const exId = lookupId(byName, row.name);
       const actionId = exId ? mapping.actions[exId] : undefined;
       if (!actionId) {
         // Only report Voltra-looking rows; dumbbell work is skipped by design.
-        if (/voltra|cable/i.test(`${row.name} ${row.station ?? ""}`)) skipped.push(row.name);
+        if (isVoltraRow(row)) skipped.push(row.name);
         continue;
       }
       const { sets, reps } = parseReps(row.reps);
       const { lb, guessed } = resolveLoad(row);
-      const load = clampLoad(cableSetting(lb, maxLb).deviceLb);
+      const cable = cableSetting(lb, maxLb);
+      const load = clampLoad(cable.deviceLb);
+      // Ramp-up sets are worked out on the total, then halved like the working sets
+      // when the doubler is on (it stays on for the whole exercise).
+      const ramp = ramped.has(index)
+        ? rampSets(lb, row.name).map((r) => ({ reps: r.reps, lb: cable.doubled ? Math.round(r.lb / 2) : r.lb }))
+        : [];
       if (guessed) guessedLoads.push(`${row.name} @ ${load} lb`);
 
       items.push(
@@ -160,6 +169,7 @@ export async function pushVoltraSession(brief: BriefData, variantKey: string): P
           reps,
           restSec: mapping.defaults.rest_sec,
           oneArm: mapping.unilateral?.includes(exId!) ?? false,
+          ramp,
         })
       );
     }

@@ -8,6 +8,7 @@ import { didntSave, postJson } from "@/lib/postJson";
 import { dayTitle, hevyTitle, isVoltraRow, variantName, voltraTitle, workoutDay } from "@/lib/session";
 import { programDayTitle } from "@/lib/programDay";
 import { cableSetting, shortStation, voltraMount } from "@/lib/stations";
+import { warmupsFor } from "@/lib/warmups";
 import { SESSION_MAX_LB } from "@/lib/voltraLimits";
 
 /** One tap for the usual reasons; the text box is for anything else. */
@@ -527,6 +528,17 @@ export default function Today({
           {/* One card row per exercise: at 360px a four-column table squeezed the names
               and notes into a strip. A superset is its own boxed group, so two supersets in
               a row read as two, not one long rail. */}
+          <section className="warmup" aria-label="Warm-up">
+            <h3>Warm-up</h3>
+            <ol>
+              {warmupsFor(v).map((w, i) => (
+                <li key={i}>
+                  <span className="wname">{w.name}</span>
+                  {w.dose && <span className="wdose num">{w.dose}</span>}
+                </li>
+              ))}
+            </ol>
+          </section>
           <details className="rpehelp">
             <summary>How rep ranges work</summary>
             Use the weight shown and stop each set at the RPE (RPE 8 = about 2 reps left). Past the top of the range

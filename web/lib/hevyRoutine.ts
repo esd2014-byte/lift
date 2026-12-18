@@ -8,11 +8,11 @@ import {
   listRoutines,
   updateRoutine,
   type ExerciseTemplate,
-  type Routine,
   type RoutineExercise,
 } from "./hevy";
 import { parseReps, libraryIds, lookupId } from "./voltraSession";
 import { dayTitle, hevyTitle, isVoltraRow, voltraTitle, variantName } from "./session";
+import { rampRows, rampSets, warmupsFor, type WarmupItem } from "./warmups";
 import type { BriefData, Row } from "./types";
 
 /**
@@ -32,7 +32,7 @@ const STATE_PATH = "logs/hevy/today-routine.json";
 /** Hevy template ids found outside the account's routines: title (lowercased) -> id. */
 const TEMPLATES_PATH = "logs/hevy/templates.json";
 
-type CustomSpec = { title: string; muscle_group: string; equipment_category: string };
+type CustomSpec = { title: string; muscle_group: string; equipment_category: string; exercise_type?: string };
 type HevyMapping = {
   stock?: Record<string, string>;
   custom?: Record<string, CustomSpec>;
@@ -63,7 +63,9 @@ export async function resolveMissingTemplates(
   needed: string[],
   known: Map<string, string>,
   mappingRaw: string | null,
-  api: TemplateApi
+  api: TemplateApi,
+  /** More exercises it may create when the catalogue lacks them: the warm-up drills. */
+  extraCustom: CustomSpec[] = []
 ): Promise<Record<string, string>> {
   const missing = [...new Set(needed.map((t) => t.toLowerCase()))].filter((t) => !known.has(t));
   if (!missing.length) return {};
@@ -76,7 +78,7 @@ export async function resolveMissingTemplates(
   };
   take(await api.list());
 
-  const custom = Object.values(((parse(mappingRaw ?? "") ?? {}) as HevyMapping).custom ?? {});
+  const custom = [...Object.values(((parse(mappingRaw ?? "") ?? {}) as HevyMapping).custom ?? {}), ...extraCustom];
   const toCreate = custom.filter(
     (c) => c?.title && missing.includes(c.title.toLowerCase()) && !found[c.title.toLowerCase()]
   );
@@ -133,7 +135,7 @@ export type BuildInput = {
   hevyTitles: Map<string, string>;
   /** Hevy exercise title -> template id, learned from the account's routines. */
   templateIds: Map<string, string>;
-  /** Warm-up entries to lead with, copied from the program's routine for the day. */
+  /** Warm-up drills to lead with (lib/warmups.ts), already resolved to templates. */
   warmup: RoutineExercise[];
 };
 
@@ -158,6 +160,7 @@ export function buildExercises(input: BuildInput): { exercises: RoutineExercise[
   const ssIds = new Map<string, number>();
   for (const [letter, n] of counts) if (n > 1) ssIds.set(letter, ssIds.size);
 
+  const ramped = rampRows(input.rows);
   for (const row of iron) {
     const libId = lookupId(input.libraryIds, row.name);
     const title = libId ? input.hevyTitles.get(libId) : undefined;
@@ -176,29 +179,47 @@ export function buildExercises(input: BuildInput): { exercises: RoutineExercise[
       exercise_template_id: templateId,
       superset_id: row.superset ? (ssIds.get(row.superset) ?? null) : null,
       notes: exerciseNote(row),
-      sets: Array.from({ length: sets }, () =>
-        seconds
-          ? { type: "normal" as const, weight_kg: weightKg, reps: null, duration_seconds: Number(seconds[1]) }
-          : { type: "normal" as const, weight_kg: weightKg, reps }
-      ),
+      sets: [
+        // Ramp-up sets ride along as Hevy warm-up sets, so they don't count as work.
+        ...(ramped.has(input.rows.indexOf(row)) && typeof row.load_lb === "number" && !seconds
+          ? rampSets(row.load_lb, row.name).map((r) => ({
+              type: "warmup" as const,
+              weight_kg: toKg(r.lb),
+              reps: r.reps,
+            }))
+          : []),
+        ...Array.from({ length: sets }, () =>
+          seconds
+            ? { type: "normal" as const, weight_kg: weightKg, reps: null, duration_seconds: Number(seconds[1]) }
+            : { type: "normal" as const, weight_kg: weightKg, reps }
+        ),
+      ],
     });
   }
   return { exercises, skipped, voltra };
 }
 
-/** Hevy's GET returns fields its PUT rejects. Keep only what PUT accepts. */
-function forWrite(e: Routine["exercises"][number]): RoutineExercise {
-  return {
-    exercise_template_id: e.exercise_template_id,
-    superset_id: e.superset_id ?? null,
-    notes: e.notes ?? "",
-    sets: (e.sets ?? []).map((s) => ({
-      type: s.type === "warmup" ? "warmup" : "normal",
-      weight_kg: s.weight_kg ?? null,
-      reps: s.reps ?? null,
-      ...(s.duration_seconds != null ? { duration_seconds: s.duration_seconds } : {}),
-    })),
-  };
+const toKg = (lb: number) => Math.round((lb / LB_PER_KG) * 10) / 10;
+
+/** The day's drills as Hevy warm-up entries. Drills with no template are left out. */
+export function warmupExercises(items: WarmupItem[], templateIds: Map<string, string>): RoutineExercise[] {
+  const out: RoutineExercise[] = [];
+  for (const { drill } of items) {
+    const id = drill ? templateIds.get(drill.hevy.title.toLowerCase()) : undefined;
+    if (!drill || !id) continue;
+    const h = drill.hevy;
+    out.push({
+      exercise_template_id: id,
+      superset_id: null,
+      notes: `Warm-up · ${drill.dose}`,
+      sets: Array.from({ length: h.sets }, () =>
+        h.seconds
+          ? { type: "warmup" as const, weight_kg: null, reps: null, duration_seconds: h.seconds }
+          : { type: "warmup" as const, weight_kg: h.lb ? toKg(h.lb) : null, reps: h.reps ?? null }
+      ),
+    });
+  }
+  return out;
 }
 
 export type HevyPushResult = {
@@ -245,15 +266,37 @@ export async function pushHevyRoutine(
     // Lifts no routine uses yet: find (or create) them once, and remember the ids.
     const ids = libraryIds(libRaw);
     const titles = hevyTitles(mappingRaw);
-    const needed = variant.rows
-      .filter((r) => !isVoltraRow(r))
-      .map((r) => titles.get(lookupId(ids, r.name) ?? ""))
-      .filter((t): t is string => Boolean(t));
+    const drills = warmupsFor(variant);
+    const drillSpecs = drills.flatMap(({ drill }) =>
+      drill
+        ? [
+            {
+              title: drill.hevy.title,
+              muscle_group: drill.hevy.muscle_group,
+              equipment_category: drill.hevy.equipment_category,
+              exercise_type: drill.hevy.exercise_type,
+            },
+          ]
+        : []
+    );
+    const needed = [
+      ...drillSpecs.map((d) => d.title),
+      ...variant.rows
+        .filter((r) => !isVoltraRow(r))
+        .map((r) => titles.get(lookupId(ids, r.name) ?? ""))
+        .filter((t): t is string => Boolean(t)),
+    ];
     try {
-      const found = await resolveMissingTemplates(needed, templateIds, mappingRaw, {
-        list: () => listExerciseTemplates(),
-        create: (spec) => createExerciseTemplate(spec),
-      });
+      const found = await resolveMissingTemplates(
+        needed,
+        templateIds,
+        mappingRaw,
+        {
+          list: () => listExerciseTemplates(),
+          create: (spec) => createExerciseTemplate(spec),
+        },
+        drillSpecs
+      );
       if (Object.keys(found).length) {
         for (const [t, id] of Object.entries(found)) templateIds.set(t, id);
         await writeFile(
@@ -267,9 +310,9 @@ export async function pushHevyRoutine(
       console.warn("hevy template lookup failed", err);
     }
 
-    // Keep the day's warm-up: the program routine leads with it, the brief doesn't list it.
-    const source = routines.find((r) => r.title === day);
-    const warmup = (source?.exercises ?? []).filter((e) => /^\s*warm-?up/i.test(e.notes ?? "")).map(forWrite);
+    // The day's warm-up drills, picked for what it trains (they replace the static
+    // warm-up the program's routines used to lead with).
+    const warmup = warmupExercises(drills, templateIds);
 
     const { exercises, skipped, voltra } = buildExercises({
       rows: variant.rows,
