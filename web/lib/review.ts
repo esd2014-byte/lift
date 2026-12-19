@@ -21,7 +21,15 @@ export type ReviewConfig = {
   rules: Array<{ id: string; when: string; then: string }>;
 };
 
-export type Tape = { date: string; waist?: number; arm?: number; shoulder?: number };
+/** `arm` is the average of left and right when they were taped apart. */
+export type Tape = {
+  date: string;
+  waist?: number;
+  arm?: number;
+  armLeft?: number;
+  armRight?: number;
+  shoulder?: number;
+};
 export type IsoTest = { date: string; lift: string; peak: number };
 export type Status = "pass" | "watch" | "miss" | "none";
 export type Row = { id: string; label: string; value: string; target: string; status: Status };
@@ -48,6 +56,9 @@ const t = (iso: string) => Date.parse(`${iso}T12:00:00Z`);
 const days = (a: string, b: string) => Math.round((t(b) - t(a)) / DAY);
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const r2 = (n: number) => Math.round(n * 100) / 100;
+/** "L 15.25 / R 15 in, avg 15.13" when the arms were taped apart. */
+const sides = (x: Tape) =>
+  x.armLeft != null && x.armRight != null ? `L ${x.armLeft} / R ${x.armRight}, avg ${x.arm}` : null;
 const sg = (n: number, d = 1) => `${n > 0 ? "+" : n < 0 ? "−" : "±"}${Math.abs(n).toFixed(d)}`;
 
 /** Which tested lift a Voltra isometric session was, by its name, or by order that day. */
@@ -201,7 +212,7 @@ export function reviewWeeks(
       rows.push({
         id: "arm",
         label: "Arm",
-        value: `${tw.arm} in (${sg(tw.arm - base.arm, 2)})`,
+        value: `${sides(tw) ?? `${tw.arm} in`} (${sg(tw.arm - base.arm, 2)})`,
         target: `≥ ${target.toFixed(2)} in`,
         status: tw.arm >= target - tp.noise_in ? "pass" : "watch",
       });

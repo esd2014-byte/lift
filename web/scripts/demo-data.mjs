@@ -214,9 +214,14 @@ writeFileSync(join(out, "logs/bodyweight.csv"), bw.join("\n") + "\n");
   for (let k = 5; k >= 0; k--) {
     const ago = dow0 + 1 + k * 7 - 7; // that week's Sunday
     if (ago < 0) continue;
-    rows.push(`${daysAgo(ago)},${(33.2 + (5 - k) * 0.08).toFixed(2)},${(15 + (5 - k) * 0.05).toFixed(2)},48.5`);
+    rows.push(
+      `${daysAgo(ago)},${(33.2 + (5 - k) * 0.08).toFixed(2)},,48.5,${(15.1 + (5 - k) * 0.05).toFixed(2)},${(14.9 + (5 - k) * 0.05).toFixed(2)}`
+    );
   }
-  writeFileSync(join(out, "logs/measurements.csv"), `date,waist_in,arm_in,shoulder_in\n${rows.join("\n")}\n`);
+  writeFileSync(
+    join(out, "logs/measurements.csv"),
+    `date,waist_in,arm_in,shoulder_in,arm_left_in,arm_right_in\n${rows.join("\n")}\n`
+  );
 }
 
 // The program started four weeks ago; one injury on the mend, one long gone.

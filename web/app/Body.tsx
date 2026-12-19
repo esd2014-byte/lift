@@ -26,7 +26,7 @@ export default function Body({ state }: { state: DayState }) {
 
   const [bwError, setBwError] = useState<string | null>(null);
 
-  const [meas, setMeas] = useState({ waist: "", arm: "", shoulder: "" });
+  const [meas, setMeas] = useState({ waist: "", arm_left: "", arm_right: "", shoulder: "" });
   const [measState, setMeasState] = useState<"idle" | "saving" | "done" | "error">("idle");
   const [measError, setMeasError] = useState<string | null>(null);
 
@@ -69,7 +69,7 @@ export default function Body({ state }: { state: DayState }) {
   }
 
   async function saveMeasurements() {
-    if (!meas.waist && !meas.arm && !meas.shoulder) {
+    if (!meas.waist && !meas.arm_left && !meas.arm_right && !meas.shoulder) {
       setMeasError("Enter at least one measurement.");
       return;
     }
@@ -227,9 +227,16 @@ export default function Body({ state }: { state: DayState }) {
           ) : (
             <>
               <div className="measure">
-                {(["waist", "arm", "shoulder"] as const).map((f) => (
+                {(
+                  [
+                    ["arm_left", "Left arm"],
+                    ["arm_right", "Right arm"],
+                    ["waist", "Waist"],
+                    ["shoulder", "Shoulders"],
+                  ] as const
+                ).map(([f, label]) => (
                   <div key={f}>
-                    <label htmlFor={`m-${f}`}>{f[0].toUpperCase() + f.slice(1)} (in)</label>
+                    <label htmlFor={`m-${f}`}>{label} (in)</label>
                     <input
                       type="number"
                       id={`m-${f}`}
@@ -245,7 +252,7 @@ export default function Body({ state }: { state: DayState }) {
                 <summary>How to measure</summary>
                 <b>Waist</b> at the navel, relaxed, at the end of an exhale — don&apos;t suck in.
                 <br />
-                <b>Arm</b> at the mid-bicep, flexed, elbow at 90°. Same arm every time.
+                <b>Arms</b> one at a time, at the mid-bicep, flexed, elbow at 90°. Left and right both, every time.
                 <br />
                 <b>Shoulder</b> around the widest point across the delts, arms at your sides.
               </details>

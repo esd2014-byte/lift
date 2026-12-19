@@ -8,7 +8,11 @@ import { upsertCsvDay } from "@/lib/dailyLog";
 
 export const dynamic = "force-dynamic";
 
-const FIELDS = ["waist", "arm", "shoulder"] as const;
+// `arm` is the old single-arm column, still accepted; left and right are taped apart now.
+const FIELDS = ["waist", "arm", "shoulder", "arm_left", "arm_right"] as const;
+
+/** The columns. The first four are the original file's, so old rows still line up. */
+const MEASUREMENTS_HEADER = "date,waist_in,arm_in,shoulder_in,arm_left_in,arm_right_in";
 
 /** Weekly tape measurements. Waist vs arm is what the lean-gain guardrail runs on. */
 async function handlePOST(req: NextRequest) {
@@ -30,12 +34,22 @@ async function handlePOST(req: NextRequest) {
     }
 
     const path = "logs/measurements.csv";
-    const header = "date,waist_in,arm_in,shoulder_in";
     const today = todayISO();
+    const v = (f: (typeof FIELDS)[number]) => values[f] ?? "";
     await updateFile(
       path,
-      (cur) =>
-        upsertCsvDay(cur, header, today, `${values.waist ?? ""},${values.arm ?? ""},${values.shoulder ?? ""}`).text,
+      (cur) => {
+        // A file from before left/right gets the longer header; its rows still read.
+        const upgraded = cur?.startsWith("date,waist_in,arm_in,shoulder_in\n")
+          ? cur.replace(/^[^\n]*/, MEASUREMENTS_HEADER)
+          : cur;
+        return upsertCsvDay(
+          upgraded,
+          MEASUREMENTS_HEADER,
+          today,
+          `${v("waist")},${v("arm")},${v("shoulder")},${v("arm_left")},${v("arm_right")}`
+        ).text;
+      },
       `Measurements ${today}`
     );
     return NextResponse.json({ ok: true, date: today, values });

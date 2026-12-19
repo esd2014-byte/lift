@@ -303,16 +303,32 @@ function anchorSeries(
   return e1rmSeries([], all.voltra, undefined, s?.action_ids?.[0]);
 }
 
-/** logs/measurements.csv: date,waist_in,arm_in,shoulder_in, any field may be blank. */
+/**
+ * logs/measurements.csv, read by its header so old files (one arm column) and new ones
+ * (left and right) both work; any field may be blank. `arm` is the average of left and
+ * right when either was taped, else the old single number.
+ */
 export function parseTape(csv: string | null | undefined): Tape[] {
   const num = (v: string | undefined) => (v && Number(v) > 0 ? Number(v) : undefined);
-  return (csv ?? "")
-    .trimEnd()
-    .split("\n")
-    .slice(1)
+  const [head, ...rows] = (csv ?? "").trimEnd().split("\n");
+  const col = (head ?? "").split(",");
+  const at = (r: string[], name: string) => num(r[col.indexOf(name)]);
+  return rows
     .map((r) => r.split(","))
     .filter(([d]) => /^\d{4}-\d{2}-\d{2}$/.test(d ?? ""))
-    .map(([date, w, a, s]) => ({ date, waist: num(w), arm: num(a), shoulder: num(s) }));
+    .map((r) => {
+      const left = at(r, "arm_left_in");
+      const right = at(r, "arm_right_in");
+      const both = [left, right].filter((x): x is number => x != null);
+      return {
+        date: r[0],
+        waist: at(r, "waist_in"),
+        arm: both.length ? Math.round((both.reduce((a, b) => a + b, 0) / both.length) * 100) / 100 : at(r, "arm_in"),
+        armLeft: left,
+        armRight: right,
+        shoulder: at(r, "shoulder_in"),
+      };
+    });
 }
 
 function testLifts(raw: string | null | undefined): string[] {
