@@ -1625,3 +1625,54 @@ input.wideinput,
   flex-wrap: wrap;
   margin-top: 10px;
 }
+
+/* Gym tab: ratings on every card, strength over time. */
+.choices.four {
+  grid-template-columns: repeat(4, 1fr);
+  margin-top: 8px;
+}
+.choices.four .choice {
+  font-size: 0.8rem;
+  padding: 6px 2px;
+  line-height: 1.15;
+}
+.trend {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+.trend svg {
+  flex: none;
+  overflow: visible;
+}
+.trendtext {
+  font-size: 0.82rem;
+  color: var(--ink-2);
+}
+.trendtext .up {
+  color: var(--ok);
+}
+.trendtext .down {
+  color: var(--bad);
+}
+.trendtext .sep {
+  color: var(--muted);
+}
+.trygroup {
+  margin-top: 10px;
+}
+.trygroup > summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  align-items: center;
+  font-weight: 550;
+  cursor: pointer;
+}
+.trygroup > summary .current {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 0.85rem;
+}

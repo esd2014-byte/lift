@@ -312,6 +312,15 @@ test("tolerance: rewrites just the one value in the library", async () => {
   assert.equal((await call(tolerance, { updates: { dead_bug: "meh" } })).status, 400);
 });
 
+test("tolerance: rates Hevy exercises outside the library in their own file", async () => {
+  assert.equal((await call(tolerance, { try: { "Face Pull": "loved" } })).status, 200);
+  assert.deepEqual(JSON.parse(file("library/hevy-try.json")).ratings, { "Face Pull": "loved" });
+  assert.equal((await call(tolerance, { try: { "Face Pull": "untested" } })).status, 200);
+  assert.deepEqual(JSON.parse(file("library/hevy-try.json")).ratings, {});
+  assert.equal((await call(tolerance, { try: { "Face Pull": "meh" } })).status, 400);
+  assert.equal((await call(tolerance, { try: { "": "fine" } })).status, 400);
+});
+
 // ---- workout start / end ---------------------------------------------------------------
 test("workout: start logs the variant; pushes report failure without breaking the start", async () => {
   const r = await call(workout, { action: "start", variant: "full", briefDate: today });

@@ -1,8 +1,10 @@
 import { publicMessage } from "./errors";
-import { listWorkouts as listHevy, workoutCount } from "./hevy";
+import { listExerciseTemplates, listWorkouts as listHevy, workoutCount } from "./hevy";
 import { listWorkouts as listVoltra, listWorkoutSets, type VoltraSet } from "./voltra";
 import type { LoggedSet } from "./metrics";
-import { writeFile } from "./store";
+import { listDir, readFile, readMany, updateFile, writeFile } from "./store";
+import { historyPath, mergeYear, yearsOf, type HistorySource } from "./history";
+import { CATALOG_PATH, catalogEntry, catalogStale } from "./tryList";
 import { localDateOf, todayISO } from "./date";
 
 /**
@@ -41,6 +43,59 @@ export function voltraSetList(sets: VoltraSet[]): LoggedSet[] {
   }));
 }
 
+/**
+ * Fold what a sync fetched into the permanent archive (lib/history.ts), one commit
+ * per year file that changed. Never fails the sync: the digest is what today needs.
+ */
+async function archive<S extends { date: string; start?: string }>(source: HistorySource, sessions: S[]) {
+  if (!sessions.length) return;
+  const since = sessions.reduce(
+    (m, s) => ((s.start ?? s.date) < m ? (s.start ?? s.date) : m),
+    sessions[0].start ?? sessions[0].date
+  );
+  for (const year of yearsOf(sessions)) {
+    try {
+      await updateFile(
+        historyPath(source, year),
+        (cur) => mergeYear(source, cur, sessions, year, since),
+        `${source === "hevy" ? "Hevy" : "Voltra"} history ${year}`
+      );
+    } catch (err) {
+      console.warn(`${source} history ${year} failed`, err);
+    }
+  }
+}
+
+/** The whole history, once: when the archive is empty, fetch everything rather than a window. */
+const archiveEmpty = (source: HistorySource) =>
+  listDir(`logs/${source}/history`).then(
+    (names) => !names.some((n) => n.endsWith(".json")),
+    () => true
+  );
+
+/** Hevy's exercise catalogue, for the Gym tab's "Try from Hevy". Weekly is plenty. */
+async function refreshCatalog() {
+  try {
+    if (!catalogStale(await readFile(CATALOG_PATH), todayISO())) return;
+    const templates = (await listExerciseTemplates()).map(catalogEntry).filter((t) => t !== null);
+    if (!templates.length) return;
+    await writeFile(
+      CATALOG_PATH,
+      JSON.stringify({ updated: todayISO(), templates }, null, 1) + "\n",
+      `Hevy catalogue ${todayISO()} (${templates.length} exercises)`
+    );
+  } catch (err) {
+    console.warn("hevy catalogue failed", err);
+  }
+}
+
+/** A copy without one key. */
+function without<T extends object, K extends keyof T>(o: T, k: K): Omit<T, K> {
+  const c = { ...o };
+  delete c[k];
+  return c;
+}
+
 /** At most `n` at a time: a dozen workouts' sets shouldn't be a dozen calls at once. */
 async function mapLimit<T, U>(items: T[], n: number, fn: (x: T) => Promise<U>): Promise<U[]> {
   const out: U[] = new Array(items.length);
@@ -58,13 +113,14 @@ async function mapLimit<T, U>(items: T[], n: number, fn: (x: T) => Promise<U>): 
 
 export async function syncHevy(why: string): Promise<SyncResult> {
   try {
-    const [workouts, total] = await Promise.all([listHevy(40), workoutCount().catch(() => null)]);
+    const [total, backfill] = await Promise.all([workoutCount().catch(() => null), archiveEmpty("hevy")]);
+    const workouts = await listHevy(backfill ? Math.max(total ?? 0, 40) : 40);
     workouts.sort((a, b) => (a.start_time < b.start_time ? 1 : -1));
 
     // A readable digest, not the raw dump: the routine reads this with an LLM, so
     // compactness and legibility matter more than completeness. Full detail stays
     // in Hevy, which remains the system of record.
-    const sessions = workouts.map((w) => {
+    const full = workouts.map((w) => {
       const minutes = w.end_time ? Math.round((Date.parse(w.end_time) - Date.parse(w.start_time)) / 60000) : null;
       const date = localDateOf(w.start_time);
       const detail = withinDays(date, SET_DETAIL_DAYS);
@@ -97,21 +153,32 @@ export async function syncHevy(why: string): Promise<SyncResult> {
                 }
               : null,
             notes: e.notes || undefined,
-            ...(detail
-              ? {
-                  set_list: done.map((s) => ({
-                    lb: s.weight_kg ? Math.round(s.weight_kg * KG_TO_LB) : null,
-                    reps: s.reps ?? null,
-                    ...(s.rpe != null ? { rpe: s.rpe } : {}),
-                    ...(s.duration_seconds != null ? { seconds: s.duration_seconds } : {}),
-                    ...(s.type === "warmup" ? { warmup: true } : {}),
-                  })),
-                }
-              : {}),
+            set_list: done.map((s) => ({
+              lb: s.weight_kg ? Math.round(s.weight_kg * KG_TO_LB) : null,
+              reps: s.reps ?? null,
+              ...(s.rpe != null ? { rpe: s.rpe } : {}),
+              ...(s.duration_seconds != null ? { seconds: s.duration_seconds } : {}),
+              ...(s.type === "warmup" ? { warmup: true } : {}),
+            })),
           };
         }),
+        detail,
       };
     });
+
+    // The archive keeps everything; the digest is the last 40, with every set for two weeks.
+    await archive(
+      "hevy",
+      full.map((s) => without(s, "detail"))
+    );
+    await refreshCatalog();
+    const sessions = full
+      .slice(0, 40)
+      .map((s) =>
+        s.detail
+          ? without(s, "detail")
+          : { ...without(s, "detail"), exercises: s.exercises.map((e) => without(e, "set_list")) }
+      );
 
     const payload = {
       synced_at: new Date().toISOString(),
@@ -137,7 +204,7 @@ export async function syncVoltra(why: string): Promise<SyncResult> {
     const workouts = await listVoltra();
     workouts.sort((a, b) => (a.startTime < b.startTime ? 1 : -1));
 
-    const sessions = workouts.slice(0, 60).map((w) => ({
+    const all = workouts.map((w) => ({
       date: localDateOf(w.startTime),
       start: w.startTime,
       id: w.id,
@@ -159,18 +226,39 @@ export async function syncVoltra(why: string): Promise<SyncResult> {
       volume_lb: w.totalPullVolumeLbs ?? null,
     }));
 
-    // Every set for the last two weeks. A workout whose sets can't be read keeps its
-    // summary; it never fails the sync.
-    const recent = sessions.filter((s) => withinDays(s.date, SET_DETAIL_DAYS));
-    const lists = await mapLimit(recent, 4, (s) =>
+    // Every set: always for the last two weeks, and for any older workout the archive
+    // doesn't have sets for yet (a bounded number a run, so the first sync stays quick).
+    // A workout whose sets can't be read keeps its summary; it never fails the sync.
+    const { files } = await readMany(yearsOf(all).map((y) => historyPath("voltra", y))).catch(() => ({
+      files: {} as Record<string, string | null>,
+    }));
+    const haveSets = new Set<string>();
+    for (const raw of Object.values(files))
+      try {
+        for (const s of (JSON.parse(raw ?? "{}") as { sessions?: Array<{ id: number; set_list?: unknown[] }> })
+          .sessions ?? [])
+          if (s.set_list?.length) haveSets.add(String(s.id));
+      } catch {
+        /* a bad archive file just means fetching again */
+      }
+    const recent = all.filter((s) => withinDays(s.date, SET_DETAIL_DAYS));
+    const older = all.filter((s) => !withinDays(s.date, SET_DETAIL_DAYS) && !haveSets.has(String(s.id))).slice(0, 25);
+    const fetchFor = [...recent, ...older];
+    const lists = await mapLimit(fetchFor, 4, (s) =>
       listWorkoutSets(s.id).then(voltraSetList, (err: unknown) => {
         console.warn("voltra sets failed", s.id, err);
         return null;
       })
     );
-    recent.forEach((s, i) => {
+    fetchFor.forEach((s, i) => {
       if (lists[i]?.length) (s as typeof s & { set_list?: LoggedSet[] }).set_list = lists[i]!;
     });
+    await archive("voltra", all);
+    const sessions = all
+      .slice(0, 60)
+      .map((s) =>
+        withinDays(s.date, SET_DETAIL_DAYS) ? s : without(s as typeof s & { set_list?: LoggedSet[] }, "set_list")
+      );
 
     const payload = {
       synced_at: new Date().toISOString(),

@@ -1,5 +1,4 @@
 import { requirePageAuth } from "@/lib/guard";
-import Link from "next/link";
 import { loadDay } from "@/lib/brief";
 import { GitHubError, tokenExpiry } from "@/lib/github";
 import { computeMetrics, mergeSources } from "@/lib/metrics";
@@ -213,12 +212,6 @@ export default async function Page() {
                 <Goal goals={state.goals} bodyweight={state.bodyweight} today={state.today} />
                 <Strength m={metrics} />
                 <Body state={state} />
-                <p className="sub" style={{ paddingBottom: 8 }}>
-                  <Link className="tap" href="/rate">
-                    Rate exercises
-                  </Link>
-                  : tell the coach what to program more, or never.
-                </p>
               </>
             ),
           },
@@ -229,6 +222,7 @@ export default async function Page() {
               <Gym
                 equipment={state.gym.equipment}
                 exercises={state.gym.exercises}
+                tryList={state.gym.tryList}
                 trips={state.trips}
                 today={state.today}
                 dayNames={state.dayNames}

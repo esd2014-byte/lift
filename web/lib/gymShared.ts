@@ -36,6 +36,8 @@ export type ExerciseCard = {
   last: { date: string; lb: number | null; reps: number; where: "Hevy" | "Voltra" } | null;
   /** Estimated one-rep max (Epley), when the last set had a weight. */
   e1rm: number | null;
+  /** Best estimated 1RM per training day, oldest first. */
+  trend: Array<{ date: string; e1rm: number }>;
 };
 
 export const INACTIVE = new Set(["inactive", "retired"]);
