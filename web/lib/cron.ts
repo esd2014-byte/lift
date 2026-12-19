@@ -5,14 +5,9 @@ import { NextRequest } from "next/server";
  * and fail closed when the secret isn't configured.
  */
 export function cronAuthorized(req: NextRequest): boolean {
-  return bearerAuthorized(req, "CRON_SECRET");
-}
-
-/** `Authorization: Bearer <the env var's value>`. Fails closed when it isn't set. */
-export function bearerAuthorized(req: NextRequest, env: string): boolean {
-  const secret = process.env[env]?.trim();
+  const secret = process.env.CRON_SECRET?.trim();
   if (!secret) {
-    console.error(`${env} is not set - refusing`);
+    console.error("CRON_SECRET is not set - refusing to run");
     return false;
   }
   const got = req.headers.get("authorization") ?? "";

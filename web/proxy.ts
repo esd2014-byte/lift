@@ -86,9 +86,8 @@ export function proxy(req: NextRequest) {
 export const config = {
   // /api/health is exempt: it returns { ok: true } and nothing else.
   // /api/cron/* is exempt because Vercel Cron cannot carry a cookie; those routes
-  // authenticate themselves with CRON_SECRET instead. /api/ingest/* likewise, for an
-  // iPhone Shortcut, with HEALTH_INGEST_SECRET.
+  // authenticate themselves with CRON_SECRET instead.
   // Both exemptions are anchored. An unanchored prefix would also exempt any future
   // route that happens to start with the same letters (/api/healthz, /api/cron-admin).
-  matcher: ["/((?!_next/static/|_next/image|favicon\\.ico$|api/health$|api/cron/|api/ingest/).*)"],
+  matcher: ["/((?!_next/static/|_next/image|favicon\\.ico$|api/health$|api/cron/).*)"],
 };
