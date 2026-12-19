@@ -10,9 +10,13 @@ export default function Tabs({ tabs }: { tabs: Array<{ id: string; label: string
   const [active, setActive] = useState(tabs[0].id);
 
   useEffect(() => {
+    // "#progress" opens a tab; "#progress:strength-test" opens it and scrolls to that
+    // section, so another tab can link straight to it.
     const fromHash = () => {
-      const id = window.location.hash.slice(1);
-      if (tabs.some((t) => t.id === id)) setActive(id);
+      const [id, section] = window.location.hash.slice(1).split(":");
+      if (!tabs.some((t) => t.id === id)) return;
+      setActive(id);
+      if (section) requestAnimationFrame(() => document.getElementById(section)?.scrollIntoView({ block: "start" }));
     };
     fromHash();
     window.addEventListener("hashchange", fromHash);

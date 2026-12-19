@@ -1,5 +1,4 @@
-import type { IsoTest, Status, WeekReview } from "@/lib/review";
-import { liftName } from "@/lib/review";
+import type { Status, WeekReview } from "@/lib/review";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const md = (iso: string) => {
@@ -16,22 +15,16 @@ const SAID: Record<Status, string> = { pass: "pass", watch: "watch", miss: "miss
 export default function Review({
   week,
   all,
-  tests,
-  nextTest,
   firstSunday,
   today,
 }: {
   week: WeekReview | null;
   all: WeekReview[];
-  tests: IsoTest[];
-  /** The next isometric test day (the first session of the next block). */
-  nextTest: string | null;
   /** The first Sunday of the plan, for before it starts. */
   firstSunday: string;
   today: string;
 }) {
   const isSunday = new Date(`${today}T12:00:00Z`).getUTCDay() === 0;
-  const lifts = [...new Set(tests.map((t) => t.lift))];
   const past = all.filter((w) => !w.partial || w.to === today);
 
   return (
@@ -124,43 +117,9 @@ export default function Review({
           </details>
         )}
 
-        <p className="eyebrow" style={{ marginTop: 14 }}>
-          Isometric tests
+        <p className="hint" style={{ marginTop: 10 }}>
+          Strength test results and setup: <a href="#progress:strength-test">Strength test</a>, below.
         </p>
-        {lifts.length ? (
-          <div className="tablewrap">
-            <table className="weeks num">
-              <thead>
-                <tr>
-                  <th scope="col">Peak lb</th>
-                  {lifts.map((l) => (
-                    <th key={l} scope="col">
-                      {liftName(l)}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {[...new Set(tests.map((t) => t.date))].reverse().map((d) => (
-                  <tr key={d}>
-                    <td>{md(d)}</td>
-                    {lifts.map((l) => (
-                      <td key={l}>{tests.find((t) => t.date === d && t.lift === l)?.peak ?? "–"}</td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <p className="sub">No tests yet. Deadlift, row and curl, held 5 seconds at full effort, best of three.</p>
-        )}
-        {nextTest && (
-          <p className="sub" style={{ marginTop: 6 }}>
-            Next test: <b>{md(nextTest)}</b>, the first session of the next block.
-            {nextTest === today && <> Today&apos;s workout opens with it.</>}
-          </p>
-        )}
       </div>
     </section>
   );

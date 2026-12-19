@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { harder, shorter, withSteps } from "@/lib/variantSteps";
+import { beastFloor, harder, shorter, withSteps } from "@/lib/variantSteps";
 import type { Variant } from "@/lib/types";
 
 const full: Variant = {
@@ -50,7 +50,7 @@ test("shorter with one block takes a set off each lift, never below two", () => 
 });
 
 test("harder adds a set to every lift", () => {
-  const h = harder(full);
+  const h = harder(full)!;
   assert.deepEqual(
     h.rows.map((r) => r.reps),
     ["5 × 6-10", "4 × 8-12", "4 × 10-15", "4 × 10-15", "4 × 10-15"]
@@ -61,4 +61,54 @@ test("harder adds a set to every lift", () => {
 test("withSteps adds both only when there's a coach's pick", () => {
   assert.deepEqual(Object.keys(withSteps({ full })), ["full", "shorter", "harder"]);
   assert.deepEqual(Object.keys(withSteps({ travel: full })), ["travel"]);
+});
+
+const total = (v: Variant) => v.rows.reduce((n, r) => n + Number(r.reps.split(" ")[0]), 0);
+
+test("every step is different and bigger than the last, even when the coach's steps crowd", () => {
+  // Quick is the first two blocks, Beast only one set over the pick: the two cases
+  // that made the slider look stuck.
+  const minimum: Variant = { ...full, meta: "10 min · first blocks", rows: full.rows.slice(0, 3) };
+  const beast: Variant = {
+    ...full,
+    meta: "50-60 min · +anchor set",
+    rows: [{ ...full.rows[0], reps: "5 × 6-10" }, ...full.rows.slice(1)],
+  };
+  const v: Record<string, Variant> = withSteps({ full, minimum, beast });
+  const order = ["minimum", "shorter", "full", "harder", "beast"] as const;
+  const sets = order.map((k) => total(v[k]));
+  for (let i = 1; i < sets.length; i++) assert.ok(sets[i] > sets[i - 1], `${order[i]} ${sets}`);
+  assert.match(v.shorter!.meta, /one set fewer on every lift/); // dropping the last block = Quick
+  assert.match(v.harder!.meta, /one more set on every lift$/);
+  assert.match(v.beast.meta, /one more set on every lift, two on the first \(coach: \+anchor set\)/);
+});
+
+test("beastFloor keeps a big coach's Beast as written", () => {
+  const big: Variant = { ...full, rows: full.rows.map((r) => ({ ...r, reps: r.reps.replace(/^\d+/, "6") })) };
+  assert.equal(beastFloor(full, big), big);
+});
+
+test("an equal-ended range reads as one number", () => {
+  const one: Variant = {
+    ...full,
+    duration: "30-40 min",
+    rows: [
+      { name: "Curl", reps: "3 × 10", superset: null },
+      { name: "Raise", reps: "3 × 10", superset: null },
+    ],
+  };
+  assert.equal(shorter(one)!.duration, "15-20 min");
+  const tiny: Variant = { ...full, duration: "10-12 min", rows: [{ name: "Curl", reps: "4 × 10", superset: null }] };
+  assert.equal(shorter(tiny)!.duration, "10 min");
+});
+
+test("a one-lift day still gets five different steps' worth: Beast goes past Harder", () => {
+  const one: Variant = { ...full, rows: [{ name: "Row", reps: "4 × 8-12", superset: null }] };
+  const v: Record<string, Variant> = withSteps({
+    full: one,
+    beast: { ...one, meta: "60 min · +1", rows: [{ name: "Row", reps: "5 × 8-12", superset: null }] },
+  });
+  assert.equal(v.harder.rows[0].reps, "5 × 8-12");
+  assert.equal(v.beast.rows[0].reps, "6 × 8-12");
+  assert.match(v.beast.meta, /two on the first/);
 });

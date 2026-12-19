@@ -1,5 +1,5 @@
 import type { PlanFile, PlanWeek } from "./plan";
-import type { VoltraSession } from "./metrics";
+import type { IsoTest } from "./strengthTest";
 
 /**
  * The Sunday review: every plan week (Monday-Sunday) scored on numbers only, against
@@ -30,7 +30,6 @@ export type Tape = {
   armRight?: number;
   shoulder?: number;
 };
-export type IsoTest = { date: string; lift: string; peak: number };
 export type Status = "pass" | "watch" | "miss" | "none";
 export type Row = { id: string; label: string; value: string; target: string; status: Status };
 export type Fired = { id: string; then: string; because: string };
@@ -60,35 +59,6 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const sides = (x: Tape) =>
   x.armLeft != null && x.armRight != null ? `L ${x.armLeft} / R ${x.armRight}, avg ${x.arm}` : null;
 const sg = (n: number, d = 1) => `${n > 0 ? "+" : n < 0 ? "−" : "±"}${Math.abs(n).toFixed(d)}`;
-
-/** Which tested lift a Voltra isometric session was, by its name, or by order that day. */
-export function isoTests(voltra: VoltraSession[], lifts: string[]): IsoTest[] {
-  const word = (id: string) => id.replace(/^voltra_/, "").replace(/_/g, " ");
-  const byDay = new Map<string, VoltraSession[]>();
-  for (const s of voltra.filter((v) => v.isometric && v.iso_peaks_lb?.length))
-    byDay.set(s.date, [...(byDay.get(s.date) ?? []), s]);
-  const out: IsoTest[] = [];
-  for (const [date, list] of byDay) {
-    const ordered = [...list].sort((a, b) =>
-      ((a as { start?: string }).start ?? "") < ((b as { start?: string }).start ?? "") ? -1 : 1
-    );
-    const taken = new Set<string>();
-    ordered.forEach((s, i) => {
-      const named = !s.unnamed && lifts.find((l) => s.actions.some((a) => new RegExp(word(l), "i").test(a)));
-      const lift = named || lifts.filter((l) => !taken.has(l))[0] || lifts[i];
-      if (!lift) return;
-      taken.add(lift);
-      out.push({ date, lift, peak: Math.max(...s.iso_peaks_lb!) });
-    });
-  }
-  return out.sort((a, b) => (a.date < b.date ? -1 : 1));
-}
-
-export const liftName = (id: string) =>
-  id
-    .replace(/^voltra_/, "")
-    .replace(/_/g, " ")
-    .replace(/^./, (c) => c.toUpperCase());
 
 export function reviewWeeks(
   plan: PlanFile & { review?: ReviewConfig },
@@ -233,7 +203,7 @@ export function reviewWeeks(
       if (!prev) {
         rows.push({
           id: `iso:${test.lift}`,
-          label: `${liftName(test.lift)} test`,
+          label: `${test.name} test`,
           value: `${test.peak} lb (baseline)`,
           target: "",
           status: "none",
@@ -249,7 +219,7 @@ export function reviewWeeks(
       const ok = pct >= target;
       rows.push({
         id: `iso:${test.lift}`,
-        label: `${liftName(test.lift)} test`,
+        label: `${test.name} test`,
         value: `${test.peak} lb (${sg(pct)}%)`,
         target: `${sg(target)}%`,
         status: ok ? "pass" : "miss",
@@ -263,7 +233,7 @@ export function reviewWeeks(
         fired.push({
           id,
           then: then(id),
-          because: `${liftName(test.lift)} ${sg(pct)}%, ${Math.round(attended * 100)}% of sessions since the last test`,
+          because: `${test.name} ${sg(pct)}%, ${Math.round(attended * 100)}% of sessions since the last test`,
         });
       }
     }
