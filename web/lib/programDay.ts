@@ -1,3 +1,4 @@
+import { withSteps } from "./variantSteps";
 import { parse } from "yaml";
 import type { BriefData, Row } from "./types";
 
@@ -388,9 +389,10 @@ export function programBriefs(
   const travel = parseTravel(travelRaw);
   const out: Record<string, BriefData> = {};
   for (const day of program?.days ?? []) {
-    out[day.id] =
+    const b =
       (brief && coachBrief(brief, day.id, day)) ??
       programBrief(day, library, date, { program, travel, unavailable, hotel });
+    out[day.id] = { ...b, variants: withSteps(b.variants) };
   }
   return out;
 }

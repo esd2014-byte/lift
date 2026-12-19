@@ -10,7 +10,7 @@ import { pushVoltraSession } from "@/lib/voltraSession";
 import { pushHevyRoutine } from "@/lib/hevyRoutine";
 import { syncAll } from "@/lib/sync";
 import { closeUnended, end, parseLog, start, type WorkoutEntry } from "@/lib/workouts";
-import { VARIANT_ORDER, type BriefData } from "@/lib/types";
+import { STARTABLE, type BriefData } from "@/lib/types";
 import { checkBrief } from "@/lib/briefCheck";
 import { withGuessedLoads } from "@/lib/loadGuess";
 import { upsertJsonDay } from "@/lib/dailyLog";
@@ -53,7 +53,7 @@ async function handlePOST(req: NextRequest) {
 
     if (body.action === "start") {
       const variant = String(body.variant ?? "");
-      if (!(VARIANT_ORDER as readonly string[]).includes(variant)) {
+      if (!(STARTABLE as readonly string[]).includes(variant)) {
         return NextResponse.json({ error: "unknown variant" }, { status: 400 });
       }
       const today = todayISO();

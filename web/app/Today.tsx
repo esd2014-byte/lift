@@ -10,11 +10,12 @@ import { programDayTitle } from "@/lib/programDay";
 import { cableSetting, shortStation, voltraMount } from "@/lib/stations";
 import { warmupsFor } from "@/lib/warmups";
 import { SESSION_MAX_LB } from "@/lib/voltraLimits";
+import { STEPS } from "@/lib/variantSteps";
 
 /** One tap for the usual reasons; the text box is for anything else. */
 const REST_REASONS = ["Travel", "Sick", "Sore", "No time", "Family"];
 
-const ORDER = ["full", "beast", "minimum", "travel"] as const;
+const ORDER = ["full", "beast", "minimum", "travel", "shorter", "harder"] as const;
 /** What each variant means, when the brief doesn't say. */
 const FALLBACK_META: Record<string, string> = {
   full: "the workout day as written",
@@ -85,6 +86,8 @@ export default function Today({
   // A day the coach wrote out (the full days) vs one built by rule from the program.
   const ruleBuilt = offPlan && data.source === "program";
   const keys = ORDER.filter((k) => data.variants?.[k]);
+  /** The intensity slider: Quick to Beast mode, the coach's pick in the middle. */
+  const steps = STEPS.filter((k) => data.variants?.[k]);
   const otherDays = Object.keys(programDays).filter((id) => id !== brief.day);
   /** The brief variant that already trains a program day, e.g. Beast mode promoting to Day A. */
   const coachVersionOf = (id: string) =>
@@ -132,6 +135,9 @@ export default function Today({
   }, [phase]);
 
   const v: Variant | undefined = data.variants?.[active];
+  const stepIndex = (steps as readonly string[]).indexOf(active);
+  /** The slider's words. The middle step is the coach's, unless another day was picked. */
+  const stepName = (k: string) => (k === "full" ? (offPlan ? "As planned" : "Coach's pick") : variantName(k));
   const day = dayTitle(data, v, dayNames);
   // The card shows the brief's own name for the day ("Push + Day F finisher") unless
   // the variant trains a different day; the apps get the program's routine name.
@@ -292,7 +298,7 @@ export default function Today({
         </div>
         <p className="session-title">{day}</p>
         <p className="variant-line">
-          <b>{restOpen ? variantName("rest") : variantName(active)}</b>
+          <b>{restOpen ? variantName("rest") : stepName(active)}</b>
           {!restOpen && v?.duration && <> · {v.duration}</>}
         </p>
         {offPlan ? (
@@ -354,35 +360,136 @@ export default function Today({
         </details>
       )}
 
+      {/* Start sits right under the day: pick the day, start. The slider and the
+          other options follow, for when the coach's pick isn't today's. */}
+      {!restOpen && v && (
+        <div style={{ marginTop: 14 }}>
+          {/* ---- start / end ---- */}
+          {phase === "ended" ? (
+            <div className="callout accent" role="status">
+              <b>
+                Workout logged
+                {ended?.minutes != null ? (
+                  <>
+                    : <span className="num">{ended.minutes}</span> min
+                  </>
+                ) : (
+                  " (it ran too long to trust the time)"
+                )}{" "}
+                🔥
+              </b>
+              <div style={{ marginTop: 6, fontSize: ".84rem" }}>
+                {(ended?.syncs ?? []).map((s) => (
+                  <div key={s.source}>
+                    {s.source === "hevy" ? "Hevy" : "Voltra"}:{" "}
+                    {s.ok ? "synced ✓" : `sync failed (${s.error}). The early-morning sync will retry.`}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : isRunning ? (
+            <>
+              <div className="timer">
+                <span className="eyebrow" style={{ margin: 0 }}>
+                  Elapsed
+                </span>
+                <span className="num timer-value">{startedAt ? clock(now - Date.parse(startedAt)) : "0:00"}</span>
+              </div>
+              <button
+                className={`btn block big ${phase === "confirm-end" ? "danger" : "quiet"}`}
+                onClick={endWorkout}
+                disabled={phase === "ending"}
+              >
+                {phase === "ending"
+                  ? "Logging and syncing…"
+                  : phase === "confirm-end"
+                    ? "Tap again to end"
+                    : "End workout"}
+              </button>
+              {phase === "confirm-end" && (
+                <p className="hint">Finish the workout in Hevy too. Hevy only syncs finished workouts.</p>
+              )}
+            </>
+          ) : (
+            <button
+              className="btn block big startbtn"
+              onClick={startWorkout}
+              disabled={phase === "starting" || Boolean(unfinished)}
+            >
+              <span>
+                {phase === "starting"
+                  ? "Setting up Hevy and the Voltra…"
+                  : doneToday.length
+                    ? "Start another workout"
+                    : "Start workout"}
+              </span>
+              {phase !== "starting" && (
+                <span className="btnsub">
+                  {stepName(active)}
+                  {v.meta ? ` · ${v.meta}` : v.duration ? ` · ${v.duration}` : ""}
+                </span>
+              )}
+            </button>
+          )}
+          {error && (
+            <p className="note" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
+      )}
+
       {!isRunning && phase !== "ended" && (
-        <details className="adjust">
-          <summary>
-            <span>Variant</span>
-            <span className="current">{restOpen ? variantName("rest") : variantName(active)}</span>
-            <span className="change">Change</span>
-          </summary>
-          <div className="variants" style={{ marginTop: 11 }}>
-            {keys.map((k) => {
-              const vv = data.variants[k];
-              return (
-                <button
-                  key={k}
-                  className="variant"
-                  data-v={k}
-                  aria-pressed={!restOpen && active === k}
-                  onClick={() => pick(k)}
-                >
-                  <span className="vname">{variantName(k)}</span>
-                  <span className="vmeta">{vv.meta || FALLBACK_META[k]}</span>
-                </button>
-              );
-            })}
+        <div className="intensity-wrap">
+          {steps.length > 1 && (
+            <div className="intensity">
+              <label htmlFor="intensity" className="eyebrow" style={{ margin: 0 }}>
+                Intensity
+              </label>
+              <input
+                id="intensity"
+                type="range"
+                min={0}
+                max={steps.length - 1}
+                step={1}
+                value={stepIndex < 0 ? Math.max(0, steps.indexOf("full")) : stepIndex}
+                className={stepIndex < 0 || restOpen ? "off" : ""}
+                aria-valuetext={stepIndex < 0 ? variantName(active) : stepName(steps[stepIndex])}
+                onChange={(e) => pick(steps[Number(e.target.value)])}
+              />
+              <div className="ticks">
+                {steps.map((k, i) => (
+                  <button
+                    key={k}
+                    type="button"
+                    className="tick"
+                    style={{ left: `${(i / (steps.length - 1)) * 100}%` }}
+                    aria-pressed={!restOpen && stepIndex === i}
+                    onClick={() => pick(k)}
+                  >
+                    {stepName(k)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <div className="variants" style={{ marginTop: 12 }}>
+            {keys.includes("travel") && (
+              <button
+                className="variant"
+                data-v="travel"
+                aria-pressed={!restOpen && active === "travel"}
+                onClick={() => pick("travel")}
+              >
+                <span className="vname">{variantName("travel")}</span>
+                <span className="vmeta">{data.variants.travel?.meta || FALLBACK_META.travel}</span>
+              </button>
+            )}
             <button className="variant" data-v="rest" aria-pressed={restOpen} onClick={() => setRestOpen(true)}>
               <span className="vname">{variantName("rest")}</span>
               <span className="vmeta">can&apos;t train today: tell me why</span>
             </button>
           </div>
-
           {restOpen && rest !== "done" && (
             <div style={{ marginTop: 11 }}>
               <div className="callout warn">
@@ -437,76 +544,11 @@ export default function Today({
               </button>
             </div>
           )}
-        </details>
+        </div>
       )}
 
       {!restOpen && v && (
         <div style={{ marginTop: 16 }}>
-          {/* ---- start / end ---- */}
-          {phase === "ended" ? (
-            <div className="callout accent" role="status">
-              <b>
-                Workout logged
-                {ended?.minutes != null ? (
-                  <>
-                    : <span className="num">{ended.minutes}</span> min
-                  </>
-                ) : (
-                  " (it ran too long to trust the time)"
-                )}{" "}
-                🔥
-              </b>
-              <div style={{ marginTop: 6, fontSize: ".84rem" }}>
-                {(ended?.syncs ?? []).map((s) => (
-                  <div key={s.source}>
-                    {s.source === "hevy" ? "Hevy" : "Voltra"}:{" "}
-                    {s.ok ? "synced ✓" : `sync failed (${s.error}). The early-morning sync will retry.`}
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : isRunning ? (
-            <>
-              <div className="timer">
-                <span className="eyebrow" style={{ margin: 0 }}>
-                  Elapsed
-                </span>
-                <span className="num timer-value">{startedAt ? clock(now - Date.parse(startedAt)) : "0:00"}</span>
-              </div>
-              <button
-                className={`btn block big ${phase === "confirm-end" ? "danger" : "quiet"}`}
-                onClick={endWorkout}
-                disabled={phase === "ending"}
-              >
-                {phase === "ending"
-                  ? "Logging and syncing…"
-                  : phase === "confirm-end"
-                    ? "Tap again to end"
-                    : "End workout"}
-              </button>
-              {phase === "confirm-end" && (
-                <p className="hint">Finish the workout in Hevy too. Hevy only syncs finished workouts.</p>
-              )}
-            </>
-          ) : (
-            <button
-              className="btn block big"
-              onClick={startWorkout}
-              disabled={phase === "starting" || Boolean(unfinished)}
-            >
-              {phase === "starting"
-                ? "Setting up Hevy and the Voltra…"
-                : doneToday.length
-                  ? "Start another workout"
-                  : "Start workout"}
-            </button>
-          )}
-          {error && (
-            <p className="note" role="alert">
-              {error}
-            </p>
-          )}
-
           {/* ---- the session ---- */}
           {ruleBuilt && activeInjuries.length > 0 && (
             <div className="callout warn" style={{ marginTop: 14 }}>

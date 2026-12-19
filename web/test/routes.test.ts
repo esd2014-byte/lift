@@ -427,7 +427,7 @@ test("page data: every program day, with loads from history", async () => {
   // keeps blocks from the top until there are two lifts; Traveling swaps to the hotel gym
   // with no loads.
   const push = day.programDays.A.variants;
-  assert.deepEqual(Object.keys(push), ["full", "beast", "minimum", "travel"]);
+  assert.deepEqual(Object.keys(push), ["full", "beast", "minimum", "travel", "shorter", "harder"]);
   assert.equal(push.beast.rows[0].reps, "5 × 6-10");
   assert.match(push.beast.rows.at(-1)!.note ?? "", /finisher from Day C/);
   assert.deepEqual(
@@ -465,7 +465,7 @@ test("page data: the coach's alternate for a full day wins over the rule-built o
   const b = day.programDays.B;
   assert.equal(b.source, "coach");
   assert.equal(b.headline, "Pull, written by the coach");
-  assert.deepEqual(Object.keys(b.variants), ["full", "beast"]);
+  assert.deepEqual(Object.keys(b.variants), ["full", "beast", "shorter", "harder"]);
   assert.equal(b.variants.beast.hevy_routine, "Day B — Pull");
   assert.equal(b.variants.full.rows[0].load_lb, 55, "the coach's load stands");
   assert.equal(day.programDays.C.source, "program");
