@@ -125,7 +125,14 @@ export type Routine = {
   exercises: Array<RoutineExercise & { title: string }>;
 };
 
-export type ExerciseTemplate = { id: string; title: string; is_custom?: boolean };
+export type ExerciseTemplate = {
+  id: string;
+  title: string;
+  is_custom?: boolean;
+  type?: string;
+  equipment?: string;
+  primary_muscle_group?: string;
+};
 
 /**
  * The exercise catalogue: stock templates plus the account's custom ones. Unlike

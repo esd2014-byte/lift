@@ -13,7 +13,9 @@ import { parseProgram, programBriefs, type Program } from "./programDay";
 import { parseInjuries, type Injury } from "./injuries";
 import { parseDayNotes, type DayNote } from "./dayNotes";
 import { parseGoals, type Goals } from "./goals";
-import { exerciseCards, missingStations, readEquipment, type Equipment, type ExerciseCard } from "./gym";
+import { exerciseCards, tryItems, missingStations, readEquipment, type Equipment, type ExerciseCard } from "./gym";
+import { combine, historyPath } from "./history";
+import { CATALOG_PATH, TRY_PATH, type TryItem } from "./tryList";
 import { activeTrip, parseTrips, tripRestDays, type Trip } from "./trips";
 
 /**
@@ -59,7 +61,7 @@ export type DayState = {
   goals: Goals | null;
   injuries: Injury[];
   dayNotes: DayNote[];
-  gym: { equipment: Equipment | null; exercises: ExerciseCard[] };
+  gym: { equipment: Equipment | null; exercises: ExerciseCard[]; tryList: TryItem[] };
   trips: Trip[];
   /** The athlete's fixes to the logs, already applied to `sessions` and `voltraSessions`. */
   corrections: Correction[];
@@ -97,6 +99,9 @@ export async function loadDay(): Promise<DayState> {
   // file a day and would eventually pass the listing API's cap.
   const briefDates = Array.from({ length: BRIEF_LOOKBACK_DAYS }, (_, i) => daysBefore(today, i));
   const briefPaths = briefDates.flatMap((d) => [`logs/briefs/${d}.md`, `logs/briefs/${d}.json`]);
+  // The archive, for strength over time: this year and last.
+  const years = [today.slice(0, 4), String(Number(today.slice(0, 4)) - 1)];
+  const historyPaths = years.flatMap((y) => [historyPath("hevy", y), historyPath("voltra", y)]);
   const { files, dirs } = await readMany(
     [
       ...briefPaths,
@@ -113,6 +118,9 @@ export async function loadDay(): Promise<DayState> {
       "athlete/profile.yaml",
       "program/travel.yaml",
       "logs/trips.json",
+      CATALOG_PATH,
+      TRY_PATH,
+      ...historyPaths,
       ...GUESS_PATHS,
     ],
     ["logs/photos"]
@@ -125,6 +133,14 @@ export async function loadDay(): Promise<DayState> {
   // What the athlete fixed by hand wins over what the apps recorded, everywhere.
   const corrections = parseCorrections(files["logs/corrections.json"] ?? null);
   const fixed = applyCorrections(hevy?.sessions ?? [], voltra?.sessions ?? [], corrections);
+  // Archive plus the recent window, with the same hand fixes applied.
+  const archived = <S>(source: "hevy" | "voltra") =>
+    years.flatMap((y) => parseJson<{ sessions?: S[] }>(files[historyPath(source, y)])?.sessions ?? []);
+  const everything = applyCorrections(
+    combine("hevy", archived<DigestSession & { start?: string }>("hevy"), hevy?.sessions ?? []),
+    combine("voltra", archived<VoltraSession & { id?: number }>("voltra"), voltra?.sessions ?? []),
+    corrections
+  );
   const bwCsv = files["logs/bodyweight.csv"];
   const measCsv = files["logs/measurements.csv"];
   const restLog = parseJson<Array<{ date: string; reason: string }>>(files["logs/rest-days.json"]);
@@ -234,7 +250,11 @@ export async function loadDay(): Promise<DayState> {
     injuries: parseInjuries(files["logs/injuries.json"] ?? null),
     dayNotes: parseDayNotes(files["logs/day-notes.json"] ?? null),
     corrections,
-    gym: { equipment, exercises: exerciseCards(files) },
+    gym: {
+      equipment,
+      exercises: exerciseCards(files, everything),
+      tryList: tryItems(files, everything.hevy),
+    },
     voltraMaxLb: voltraMaxLb(files["gym/equipment.yaml"]),
     trips,
   };

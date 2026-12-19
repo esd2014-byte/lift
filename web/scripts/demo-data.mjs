@@ -135,6 +135,41 @@ const digest = (sessions, extra) =>
   ) + "\n";
 writeFileSync(join(out, "logs/hevy/recent.json"), digest(hevy, {}));
 writeFileSync(join(out, "logs/voltra/recent.json"), digest(voltra, { unnamed_count: 0 }));
+// The permanent archive, one file per source per year, as the sync keeps it.
+for (const [source, sessions] of [
+  ["hevy", hevy],
+  ["voltra", voltra],
+]) {
+  mkdirSync(join(out, `logs/${source}/history`), { recursive: true });
+  for (const year of new Set(sessions.map((s) => s.date.slice(0, 4))))
+    writeFileSync(
+      join(out, `logs/${source}/history/${year}.json`),
+      JSON.stringify({ sessions: sessions.filter((s) => s.date.startsWith(year)) }, null, 1) + "\n"
+    );
+}
+// A slice of Hevy's catalogue, and one rating, for the Gym tab's "Try from Hevy".
+writeFileSync(
+  join(out, "logs/hevy/catalog.json"),
+  JSON.stringify(
+    {
+      updated: today,
+      templates: [
+        { title: "Dumbbell Row", equipment: "dumbbell", muscle: "upper_back" },
+        { title: "Arnold Press (Dumbbell)", equipment: "dumbbell", muscle: "shoulders" },
+        { title: "Kettlebell Turkish Get Up", equipment: "kettlebell", muscle: "full_body" },
+        { title: "Single Leg Romanian Deadlift (Dumbbell)", equipment: "dumbbell", muscle: "hamstrings" },
+        { title: "Face Pull", equipment: "cable", muscle: "shoulders" },
+        { title: "Copenhagen Plank", equipment: "none", muscle: "abductors" },
+      ],
+    },
+    null,
+    1
+  ) + "\n"
+);
+writeFileSync(
+  join(out, "library/hevy-try.json"),
+  JSON.stringify({ updated: today, ratings: { "Face Pull": "loved" } }, null, 2) + "\n"
+);
 writeFileSync(join(out, "logs/workouts.json"), JSON.stringify(workouts, null, 2) + "\n");
 writeFileSync(
   join(out, "logs/rest-days.json"),

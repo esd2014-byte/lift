@@ -3,6 +3,8 @@ import { lastLogged, lastOnVoltra } from "./loadGuess";
 import { hevyTitles } from "./hevyRoutine";
 import type { DigestSession, VoltraSession } from "./metrics";
 import { stationLabel } from "./programDay";
+import { e1rmSeries } from "./history";
+import { tryList, CATALOG_PATH, TRY_PATH, type TryItem } from "./tryList";
 import { LISTS, type Equipment, type ExerciseCard, type ListId } from "./gymShared";
 
 export { LISTS, INACTIVE, isActive } from "./gymShared";
@@ -207,7 +209,27 @@ function lastHevy(sessions: DigestSession[], title: string | undefined) {
   return null;
 }
 
-export function exerciseCards(files: Record<string, string | null | undefined>): ExerciseCard[] {
+type Files = Record<string, string | null | undefined>;
+
+/** Hevy exercises outside the library, to rate (lib/tryList.ts). */
+export function tryItems(files: Files, hevyAll: DigestSession[]): TryItem[] {
+  const known: string[] = [...hevyTitles(files["scripts/hevy_mapping.yaml"] ?? null).values()];
+  try {
+    const lib = (parse(files["library/exercises.yaml"] ?? "") ?? {}) as Record<string, unknown>;
+    for (const items of Object.values(lib))
+      if (Array.isArray(items)) for (const ex of items as Array<{ name?: string }>) if (ex?.name) known.push(ex.name);
+  } catch {
+    /* no library: nothing to leave out */
+  }
+  const logged = hevyAll.flatMap((s) => (s.exercises ?? []).map((e) => e.name));
+  return tryList(files[CATALOG_PATH], files[TRY_PATH], known, logged);
+}
+
+/**
+ * One card per library exercise. `all`: every session there is (archive plus recent,
+ * corrected), for strength over time; without it, the recent digests.
+ */
+export function exerciseCards(files: Files, all?: { hevy: DigestSession[]; voltra: VoltraSession[] }): ExerciseCard[] {
   let lib: Record<string, unknown>;
   try {
     lib = (parse(files["library/exercises.yaml"] ?? "") ?? {}) as Record<string, unknown>;
@@ -264,6 +286,7 @@ export function exerciseCards(files: Record<string, string | null | undefined>):
             : {}),
         last,
         e1rm: last?.lb ? Math.round(last.lb * (1 + last.reps / 30)) : null,
+        trend: e1rmSeries(all?.hevy ?? hevy, all?.voltra ?? voltra, titles.get(id), action),
       });
     }
   }
