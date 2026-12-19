@@ -102,6 +102,21 @@ for (let n = 42; n >= 1; n--) {
     minutes: 50,
   });
 }
+// The last two weeks keep every set, as the real sync does: a ramp-up, then the work.
+const ramp = (lb) => [
+  { lb: Math.max(5, Math.round(lb / 15) * 5), reps: 10, warmup: true },
+  { lb: Math.round((lb * 2) / 15) * 5, reps: 3, warmup: true },
+];
+for (const s of hevy.slice(-4))
+  for (const e of s.exercises)
+    e.set_list = [
+      ...(e === s.exercises[0] ? ramp(e.top.lb) : []),
+      ...Array.from({ length: e.sets }, (_, i) => ({ lb: e.top.lb, reps: e.top.reps - (i > 1 ? 1 : 0) })),
+    ];
+for (const v of voltra.slice(-4)) {
+  const lb = Math.round(v.max_force_lb / 5) * 5;
+  v.set_list = [{ lb: 45, reps: 10, warmup: true }, ...Array.from({ length: v.sets }, () => ({ lb, reps: 8 }))];
+}
 hevy.reverse();
 voltra.reverse();
 const synced = `${daysAgo(0)}T10:00:00.000Z`;

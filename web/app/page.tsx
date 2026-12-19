@@ -17,11 +17,12 @@ import { noteTrainedDates } from "@/lib/dayNotes";
 import Body from "./Body";
 import Today from "./Today";
 import Program from "./Program";
+import LastSession from "./LastSession";
 import Goal from "./Goal";
 import Gym from "./Gym";
 import { activeTrip } from "@/lib/trips";
 import { HOTEL_GYMS } from "@/lib/programDay";
-import { lastSession, lastTrainedByDay, noteDates, questions } from "@/lib/recent";
+import { dayDetail, lastTrainedByDay, loggedDates, noteDates, questions } from "@/lib/recent";
 import { workoutDay } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -141,7 +142,7 @@ export default async function Page() {
           <b>No session to start from this brief.</b>
           <div style={{ marginTop: 6 }}>
             Its workout list is missing or couldn&apos;t be read, so the Start button can&apos;t set anything up. The
-            coach&apos;s plan is in the Program tab.
+            coach&apos;s plan is in the Progress tab.
           </div>
         </div>
       ) : (
@@ -181,22 +182,16 @@ export default async function Page() {
             content: todayTab,
           },
           {
-            id: "program",
-            label: "Program",
+            id: "last",
+            label: "Last session",
             content: (
-              <Program
-                html={brief ? renderMarkdown(brief.main) : ""}
-                moreHtml={brief?.more ? renderMarkdown(brief.more) : ""}
-                workoutDay={state.briefData ? workoutDay(state.briefData, state.dayNames) : null}
-                todayDay={state.briefData?.day ?? null}
-                program={state.program}
-                metrics={metrics}
-                lastByDay={lastTrainedByDay(state.workouts, state.sessions, state.today)}
-                last={lastSession(state.sessions, state.voltraSessions, state.workouts, state.today)}
+              <LastSession
+                days={loggedDates(state.sessions, state.voltraSessions, state.workouts, state.today).map((d) =>
+                  dayDetail(state.sessions, state.voltraSessions, state.workouts, state.corrections, d)
+                )}
                 notes={state.dayNotes}
                 noteDates={noteDates(state.today)}
                 questions={questions(state.sessions, state.voltraSessions, state.workouts, state.dayNotes, state.today)}
-                today={state.today}
               />
             ),
           },
@@ -205,6 +200,16 @@ export default async function Page() {
             label: "Progress",
             content: (
               <>
+                <Program
+                  html={brief ? renderMarkdown(brief.main) : ""}
+                  moreHtml={brief?.more ? renderMarkdown(brief.more) : ""}
+                  workoutDay={state.briefData ? workoutDay(state.briefData, state.dayNames) : null}
+                  todayDay={state.briefData?.day ?? null}
+                  program={state.program}
+                  metrics={metrics}
+                  lastByDay={lastTrainedByDay(state.workouts, state.sessions, state.today)}
+                  today={state.today}
+                />
                 <Goal goals={state.goals} bodyweight={state.bodyweight} today={state.today} />
                 <Strength m={metrics} />
                 <Body state={state} />

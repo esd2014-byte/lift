@@ -11,8 +11,9 @@ const weekday = (iso: string) =>
 
 /**
  * The athlete's account of a recent day, for the coach. The logs say what the devices
- * recorded; this says what it meant. Questions on top are what the app couldn't work
- * out from the logs. Tomorrow's brief reads the notes before it reads the logs.
+ * recorded; this says what it meant. The questions are what the app couldn't work
+ * out from the logs; they sit below the box. Tomorrow's brief reads the notes before it
+ * reads the logs.
  */
 export default function DayNotes({
   notes,
@@ -73,17 +74,6 @@ export default function DayNotes({
       <p className="eyebrow" style={{ marginTop: 22 }}>
         What actually happened
       </p>
-      {open.length > 0 && (
-        <ul className="questions" aria-label="Questions from your logs">
-          {open.map((q) => (
-            <li key={q.date + q.text}>
-              <button type="button" className="question" aria-pressed={question === q.text} onClick={() => answer(q)}>
-                {q.text}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
       <div className="chips" role="group" aria-label="Which day">
         {dates.map((d) => (
           <button key={d} type="button" className="chip" aria-pressed={date === d} onClick={() => setDate(d)}>
@@ -122,6 +112,22 @@ export default function DayNotes({
         <p className="note" role="alert">
           {error}
         </p>
+      )}
+      {open.length > 0 && (
+        <>
+          <p className="hint" style={{ marginTop: 14 }}>
+            Your logs raise these. Tap one to answer it:
+          </p>
+          <ul className="questions" aria-label="Questions from your logs">
+            {open.map((q) => (
+              <li key={q.date + q.text}>
+                <button type="button" className="question" aria-pressed={question === q.text} onClick={() => answer(q)}>
+                  {q.text}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       {recent.length > 0 && (
         <ul className="notelist" aria-label="Recent notes">

@@ -103,6 +103,22 @@ export type VoltraWorkout = {
   workoutTypeName?: string;
 };
 
+/** One set of a saved workout: what the device was set to and what it measured. */
+export type VoltraSet = {
+  position: number;
+  baseWeightLbs?: number | null;
+  repCount?: number | null;
+  maxPullForceLbs?: number | null;
+  durationSec?: number | null;
+};
+
+/** GET /workout/{id}/sets: the path `voltra workout sets` calls (CLI 0.2.25). */
+export async function listWorkoutSets(id: number | string): Promise<VoltraSet[]> {
+  const d = await call(`/workout/${encodeURIComponent(String(id))}/sets`);
+  const list = (Array.isArray(d) ? d : (d?.list ?? d?.data?.list ?? d?.data ?? [])) as VoltraSet[];
+  return Array.isArray(list) ? [...list].sort((a, b) => a.position - b.position) : [];
+}
+
 export async function listWorkouts(): Promise<VoltraWorkout[]> {
   const d = await call("/workout/list");
   return (d?.list ?? d?.data?.list ?? []) as VoltraWorkout[];

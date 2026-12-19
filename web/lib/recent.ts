@@ -1,4 +1,5 @@
-import type { DigestSession, VoltraSession } from "./metrics";
+import type { DigestSession, LoggedSet, VoltraSession } from "./metrics";
+import { voltraName, type Correction } from "./corrections";
 import type { WorkoutEntry } from "./workouts";
 import type { DayNote } from "./dayNotes";
 
@@ -143,3 +144,75 @@ export function questions(
 }
 
 const on = (day: string) => (day === "today" ? "today" : `on ${day}`);
+
+// ---------------------------------------------------------------- one day, set by set
+
+export type DayExercise = {
+  source: "hevy" | "voltra";
+  name: string;
+  sets: LoggedSet[];
+  /** No per-set detail in the log (older than two weeks): sets rebuilt from the summary. */
+  summary: boolean;
+  corrected: boolean;
+};
+
+export type DayDetail = {
+  date: string;
+  day: string | null;
+  minutes: number | null;
+  exercises: DayExercise[];
+};
+
+/** The most recent days anything was logged, newest first. */
+export function loggedDates(
+  hevy: DigestSession[],
+  voltra: VoltraSession[],
+  workouts: WorkoutEntry[],
+  today: string,
+  n = 3
+) {
+  return [...new Set([...hevy.map((s) => s.date), ...voltra.map((v) => v.date), ...workouts.map((w) => w.date)])]
+    .filter((d) => d <= today)
+    .sort()
+    .reverse()
+    .slice(0, n);
+}
+
+/** Everything logged on a day, across Hevy and the Voltra, set by set. */
+export function dayDetail(
+  hevy: DigestSession[],
+  voltra: VoltraSession[],
+  workouts: WorkoutEntry[],
+  corrections: Correction[],
+  date: string
+): DayDetail {
+  const fixed = (source: "hevy" | "voltra", name: string) =>
+    corrections.some((c) => c.date === date && c.source === source && c.exercise.toLowerCase() === name.toLowerCase());
+  const h = hevy.filter((s) => s.date === date);
+  const v = voltra.filter((s) => s.date === date);
+  const w = workouts.filter((x) => x.date === date);
+
+  const exercises: DayExercise[] = [];
+  for (const s of h)
+    for (const e of s.exercises ?? []) {
+      const sets: LoggedSet[] =
+        e.set_list ??
+        Array.from({ length: e.sets }, () => ({
+          lb: e.top?.lb ?? null,
+          reps: e.top?.reps ?? null,
+          seconds: e.top?.seconds ?? null,
+        }));
+      exercises.push({ source: "hevy", name: e.name, sets, summary: !e.set_list, corrected: fixed("hevy", e.name) });
+    }
+  for (const s of v) {
+    const name = voltraName(s);
+    const perSet = Math.max(1, Math.round(s.reps / Math.max(1, s.sets)));
+    const sets: LoggedSet[] = s.set_list ?? Array.from({ length: s.sets }, () => ({ lb: null, reps: perSet }));
+    exercises.push({ source: "voltra", name, sets, summary: !s.set_list, corrected: fixed("voltra", name) });
+  }
+
+  const liftMinutes = w.map((x) => x.minutes).find((m) => typeof m === "number") ?? null;
+  const hevyMinutes = h.reduce((n, s) => n + (s.minutes ?? 0), 0) || null;
+  const day = w.at(-1)?.day ?? h.find((s) => dayLetter(s.title))?.title?.replace(/^Today:\s*/, "") ?? null;
+  return { date, day, minutes: liftMinutes ?? hevyMinutes, exercises };
+}

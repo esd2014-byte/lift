@@ -26,6 +26,7 @@ import { POST as trips } from "@/app/api/trips/route";
 import { POST as tolerance } from "@/app/api/tolerance/route";
 import { POST as workout } from "@/app/api/workout/route";
 import { POST as photo } from "@/app/api/photo/route";
+import { POST as correction } from "@/app/api/correction/route";
 
 // Nothing reads these at import time, only when a test calls in.
 process.env.APP_SECRET = "test secret, not a real one";
@@ -76,7 +77,19 @@ async function call(
 
 // ---- auth: every write route refuses a request without a session --------------------
 test("every write route 404s without a session", async () => {
-  for (const h of [bodyweight, measurements, restDay, injuries, dayNote, gym, trips, tolerance, workout, photo]) {
+  for (const h of [
+    bodyweight,
+    measurements,
+    restDay,
+    injuries,
+    dayNote,
+    gym,
+    trips,
+    tolerance,
+    workout,
+    photo,
+    correction,
+  ]) {
     const r = await call(h, {}, { authed: false });
     assert.equal(r.status, 404);
   }
@@ -159,6 +172,43 @@ test("injuries: bad requests are refused", async () => {
   assert.equal((await call(injuries, { action: "resolve", id: "nope" })).status, 404);
   assert.equal((await call(injuries, { action: "delete", id: "x" })).status, 400);
   assert.equal((await call(injuries, { action: "create", text: "x".repeat(2001) })).status, 400);
+});
+
+test("corrections: a fix replaces the logged sets everywhere; bad input is refused", async () => {
+  const before = await loadDay();
+  const s = before.sessions.find((x) => x.exercises.length)!;
+  const ex = s.exercises[0].name;
+  const sets = [
+    { lb: 20, reps: 10, warmup: true },
+    { lb: 70, reps: 8 },
+    { lb: 70, reps: 7 },
+  ];
+  const r = await call(correction, { date: s.date, source: "hevy", exercise: ex, sets });
+  // The fixture's sessions are dated 2030: outside the two weeks that can be fixed.
+  assert.equal(r.status, 400);
+
+  // An exercise missing from today's log is added, and everything reads it.
+  const add = { date: today, source: "hevy", exercise: "Push Up", sets: sets.slice(1) };
+  assert.equal((await call(correction, add)).status, 200);
+  const after = await loadDay();
+  const added = after.sessions.find((x) => x.date === today)!.exercises.find((e) => e.name === "Push Up")!;
+  assert.deepEqual([added.sets, added.top?.lb, added.set_list?.length], [2, 70, 2]);
+  assert.equal(after.corrections.length, 1);
+
+  const ok = { date: today, source: "voltra", exercise: "Voltra Deadlift", sets: [{ lb: 215, reps: 5 }] };
+  assert.equal((await call(correction, ok)).status, 200);
+  assert.equal((await call(correction, { ...ok, sets: [] })).status, 200, "no sets: it didn't happen");
+  assert.equal(
+    JSON.parse(file("logs/corrections.json")).filter((c: { exercise: string }) => c.exercise === "Voltra Deadlift")
+      .length,
+    1,
+    "newest replaces"
+  );
+  assert.equal((await call(correction, { ...ok, date: "2020-01-01" })).status, 400);
+  assert.equal((await call(correction, { ...ok, source: "strava" })).status, 400);
+  assert.equal((await call(correction, { ...ok, exercise: "" })).status, 400);
+  assert.equal((await call(correction, { ...ok, sets: [{ lb: 50 }] })).status, 400, "a set needs reps");
+  assert.equal((await call(correction, { ...ok, sets: Array(21).fill({ reps: 5 }) })).status, 400);
 });
 
 test("day notes: appended; a trained note counts toward the streak", async () => {

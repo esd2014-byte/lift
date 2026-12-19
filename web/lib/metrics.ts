@@ -61,6 +61,8 @@ export type VoltraSession = {
   reps: number;
   avg_force_lb: number | null;
   max_force_lb: number | null;
+  /** Every set, in order: the weight the device was set to. Only in the last two weeks. */
+  set_list?: LoggedSet[];
 };
 
 /**
@@ -132,14 +134,27 @@ function e1rm(lb: number, reps: number, rpe?: number | null) {
   return lb * (1 + (reps + rir) / 30);
 }
 
+/** One logged set. `warmup` marks a ramp-up or warm-up set (Hevy's set type; Lift's guess on the Voltra). */
+export type LoggedSet = {
+  lb: number | null;
+  reps: number | null;
+  rpe?: number | null;
+  seconds?: number | null;
+  warmup?: boolean;
+};
+
 type DigestSession = {
   date: string;
   source?: "hevy" | "voltra" | "lift";
   title: string;
+  minutes?: number | null;
   exercises: Array<{
     name: string;
     sets: number;
     top: { lb: number | null; reps: number | null; rpe: number | null; seconds: number | null } | null;
+    /** Every set, in order. Only in the last two weeks of the digest. */
+    set_list?: LoggedSet[];
+    notes?: string;
   }>;
 };
 

@@ -1,8 +1,5 @@
 import type { Program as ProgramShape } from "@/lib/programDay";
 import type { Metrics } from "@/lib/metrics";
-import type { DayNote } from "@/lib/dayNotes";
-import type { LastSession, Question } from "@/lib/recent";
-import DayNotes from "./DayNotes";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const md = (iso: string) => {
@@ -16,9 +13,8 @@ const weekdayShort = (iso: string) =>
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
- * Program, top to bottom: the rotation with when each day was last trained, where you
- * are in the block, the last session, what the logs couldn't explain, and the coach's
- * short read of today.
+ * The program, on the Progress tab: the rotation with when each day was last trained,
+ * where you are in the block, and the coach's short read of today.
  */
 export default function Program({
   html,
@@ -28,10 +24,6 @@ export default function Program({
   program,
   metrics,
   lastByDay,
-  last,
-  notes,
-  noteDates,
-  questions,
   today,
 }: {
   html: string;
@@ -44,10 +36,6 @@ export default function Program({
   metrics: Metrics;
   /** Program day letter -> date it was last trained. */
   lastByDay: Record<string, string>;
-  last: LastSession | null;
-  notes: DayNote[];
-  noteDates: string[];
-  questions: Question[];
   today: string;
 }) {
   const perWeek = program?.structure.days_per_week ?? program?.days.length ?? 0;
@@ -140,40 +128,6 @@ export default function Program({
           </ul>
         </>
       )}
-
-      <p className="eyebrow" style={{ marginTop: 22 }}>
-        Last session
-      </p>
-      {last ? (
-        <div className="card lastsession">
-          <p className="session-sub">
-            <b>
-              {weekdayShort(last.date)} {md(last.date)}
-            </b>
-            {last.day && <> · {last.day}</>}
-            {last.minutes != null && (
-              <>
-                {" "}
-                · <span className="num">{last.minutes}</span> min
-              </>
-            )}
-          </p>
-          {last.lines.length > 0 ? (
-            <ul className="facts">
-              {last.lines.map((l, i) => (
-                <li key={i}>{l}</li>
-              ))}
-              {last.more > 0 && <li className="muted">and {last.more} more</li>}
-            </ul>
-          ) : (
-            <p className="sub">Started in Lift; no sets synced.</p>
-          )}
-        </div>
-      ) : (
-        <p className="empty">No sessions logged yet.</p>
-      )}
-
-      <DayNotes notes={notes} dates={noteDates} questions={questions} />
 
       <p className="eyebrow" style={{ marginTop: 22 }}>
         Why today{workoutDay && <> · </>}
