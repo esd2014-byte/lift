@@ -121,7 +121,7 @@ export default function Program({
               <span className="num">{metrics.weeklyTarget}</span> training days;{" "}
               <span className="num">{metrics.last28}</span> in the last four weeks.
             </li>
-            {testIn !== null && testIn >= 0 && program?.nextTest && (
+            {!hasPlan && testIn !== null && testIn >= 0 && program?.nextTest && (
               <li>
                 Next strength test {md(program.nextTest)}, in <span className="num">{testIn}</span> day
                 {testIn === 1 ? "" : "s"}.

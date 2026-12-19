@@ -63,6 +63,9 @@ export type VoltraSession = {
   max_force_lb: number | null;
   /** Every set, in order: the weight the device was set to. Only in the last two weeks. */
   set_list?: LoggedSet[];
+  /** An isometric strength test (program/testing.yaml): each attempt's peak force, lb. */
+  iso_peaks_lb?: number[];
+  isometric?: boolean;
 };
 
 /**
@@ -82,18 +85,20 @@ export function mergeSources(
     date: v.date,
     source: "voltra",
     title: v.unnamed ? "Voltra — unnamed" : `Voltra — ${v.actions.join(", ")}`,
-    exercises: v.unnamed
-      ? []
-      : v.actions.map((name) => ({
-          name,
-          sets: v.sets,
-          top: {
-            lb: v.max_force_lb ? Math.round(v.max_force_lb) : null,
-            reps: v.sets > 0 ? Math.max(1, Math.round(v.reps / v.sets)) : v.reps,
-            rpe: null,
-            seconds: null,
-          },
-        })),
+    // A test day is a training day, but a maximal 5-second hold is no working set.
+    exercises:
+      v.unnamed || v.isometric
+        ? []
+        : v.actions.map((name) => ({
+            name,
+            sets: v.sets,
+            top: {
+              lb: v.max_force_lb ? Math.round(v.max_force_lb) : null,
+              reps: v.sets > 0 ? Math.max(1, Math.round(v.reps / v.sets)) : v.reps,
+              rpe: null,
+              seconds: null,
+            },
+          })),
   }));
   const fromHevy = hevy.map((s) => ({ ...s, source: "hevy" as const }));
   // A workout started in Lift is first-hand evidence of a training day, even before

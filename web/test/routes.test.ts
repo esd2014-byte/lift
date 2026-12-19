@@ -129,7 +129,10 @@ test("bodyweight: nonsense is refused and nothing is written", async () => {
 // ---- measurements, rest days, injury notes -------------------------------------------
 test("measurements: partial entries keep the columns aligned", async () => {
   assert.equal((await call(measurements, { waist: 33.5, shoulder: 48.5 })).status, 200);
-  assert.ok(file("logs/measurements.csv").includes(`${today},33.5,,48.5`));
+  assert.ok(file("logs/measurements.csv").includes(`${today},33.5,,48.5,,`));
+  assert.equal((await call(measurements, { waist: 33.5, arm_left: 15.25, arm_right: 15 })).status, 200);
+  assert.ok(file("logs/measurements.csv").startsWith("date,waist_in,arm_in,shoulder_in,arm_left_in,arm_right_in\n"));
+  assert.ok(file("logs/measurements.csv").includes(`${today},33.5,,,15.25,15`));
   assert.equal((await call(measurements, {})).status, 400);
   assert.equal((await call(measurements, { arm: 400 })).status, 400);
 });

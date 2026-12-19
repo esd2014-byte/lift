@@ -1,4 +1,5 @@
 import { parse } from "yaml";
+import type { ReviewConfig } from "./review";
 
 /**
  * The 26-week plan (program/plan.yaml in the data repo) against what actually happened:
@@ -29,6 +30,8 @@ export type PlanFile = {
   goal: string;
   phases: PlanPhase[];
   blocks: PlanBlock[];
+  /** The Sunday review's thresholds and rules (lib/review.ts). */
+  review?: ReviewConfig;
 };
 
 export type PlanWeek = {

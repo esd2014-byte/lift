@@ -123,7 +123,7 @@ export function e1rmSeries(
   if (actionId !== undefined)
     for (const s of voltra) {
       const ids = s.action_ids ?? [];
-      if (s.unnamed || ids.length !== 1 || ids[0] !== actionId) continue;
+      if (s.unnamed || s.isometric || ids.length !== 1 || ids[0] !== actionId) continue;
       const work = (s.set_list ?? []).filter(counts);
       if (work.length) for (const x of work) add(s.date, epley(x.lb!, x.reps!));
       else if (s.avg_force_lb && s.sets && s.reps) {

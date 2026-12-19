@@ -15,6 +15,8 @@ import Injuries from "./Injuries";
 import { noteTrainedDates } from "@/lib/dayNotes";
 import { planView } from "@/lib/plan";
 import Plan from "./Plan";
+import Review from "./Review";
+import { isoTests, reviewWeeks, reviewedWeek } from "@/lib/review";
 import Body from "./Body";
 import Today from "./Today";
 import Program from "./Program";
@@ -106,6 +108,21 @@ export default async function Page() {
         rolling7: state.bodyweight.rolling7,
         anchors: state.anchorSeries,
       })
+    : null;
+  const tests = isoTests(state.history.voltra, state.testLifts);
+  const reviews =
+    plan && state.plan
+      ? reviewWeeks(state.plan, plan.weeks, { today: state.today, weighIns: state.weighIns, tape: state.tape, tests })
+      : [];
+  // Test days: the first week of every block, and the plan's last week. A week already
+  // tested is done.
+  const nextTest = plan
+    ? (plan.weeks.find(
+        (w, i) =>
+          (w.blockWeek === 1 || i === plan.weeks.length - 1) &&
+          w.to >= state.today &&
+          !tests.some((t) => t.date >= w.from && t.date <= w.to)
+      )?.from ?? null)
     : null;
   const trip = activeTrip(state.trips, state.today);
   const activeInjuries = state.injuries.filter((i) => i.status === "active").map((i) => i.title);
@@ -211,6 +228,16 @@ export default async function Page() {
             content: (
               <>
                 {plan && <Plan v={plan} today={state.today} />}
+                {plan && state.plan?.review && (
+                  <Review
+                    week={reviewedWeek(reviews, state.today)}
+                    all={reviews}
+                    tests={tests}
+                    nextTest={nextTest && nextTest < state.today ? state.today : nextTest}
+                    firstSunday={plan.weeks[0].to}
+                    today={state.today}
+                  />
+                )}
                 <Program
                   hasPlan={!!plan}
                   html={brief ? renderMarkdown(brief.main) : ""}

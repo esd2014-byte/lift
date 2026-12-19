@@ -1,6 +1,6 @@
 import { publicMessage } from "./errors";
 import { listExerciseTemplates, listWorkouts as listHevy, workoutCount } from "./hevy";
-import { listWorkouts as listVoltra, listWorkoutSets, type VoltraSet } from "./voltra";
+import { isIsometric, isoPeaksLb, listWorkouts as listVoltra, listWorkoutSets, type VoltraSet } from "./voltra";
 import type { LoggedSet } from "./metrics";
 import { listDir, readFile, readMany, updateFile, writeFile } from "./store";
 import { historyPath, mergeYear, yearsOf, type HistorySource } from "./history";
@@ -224,6 +224,7 @@ export async function syncVoltra(why: string): Promise<SyncResult> {
       max_power_w: w.maxPullPowerW ?? null,
       avg_velocity_mm_s: w.avgPullVelocityMmS ?? null,
       volume_lb: w.totalPullVolumeLbs ?? null,
+      ...(isIsometric(w) ? { isometric: true } : {}),
     }));
 
     // Every set: always for the last two weeks, and for any older workout the archive
@@ -235,23 +236,36 @@ export async function syncVoltra(why: string): Promise<SyncResult> {
     const haveSets = new Set<string>();
     for (const raw of Object.values(files))
       try {
-        for (const s of (JSON.parse(raw ?? "{}") as { sessions?: Array<{ id: number; set_list?: unknown[] }> })
-          .sessions ?? [])
-          if (s.set_list?.length) haveSets.add(String(s.id));
+        for (const s of (
+          JSON.parse(raw ?? "{}") as {
+            sessions?: Array<{ id: number; set_list?: unknown[]; iso_peaks_lb?: unknown[] }>;
+          }
+        ).sessions ?? [])
+          if (s.set_list?.length || s.iso_peaks_lb?.length) haveSets.add(String(s.id));
       } catch {
         /* a bad archive file just means fetching again */
       }
     const recent = all.filter((s) => withinDays(s.date, SET_DETAIL_DAYS));
     const older = all.filter((s) => !withinDays(s.date, SET_DETAIL_DAYS) && !haveSets.has(String(s.id))).slice(0, 25);
-    const fetchFor = [...recent, ...older];
+    // Tests are rare and they're the plan's strength numbers: always fetch any not yet
+    // archived, however old.
+    const tests = all.filter(
+      (s) => s.isometric && !haveSets.has(String(s.id)) && !recent.includes(s) && !older.includes(s)
+    );
+    const fetchFor = [...recent, ...older, ...tests];
     const lists = await mapLimit(fetchFor, 4, (s) =>
-      listWorkoutSets(s.id).then(voltraSetList, (err: unknown) => {
+      listWorkoutSets(s.id).catch((err: unknown) => {
         console.warn("voltra sets failed", s.id, err);
         return null;
       })
     );
     fetchFor.forEach((s, i) => {
-      if (lists[i]?.length) (s as typeof s & { set_list?: LoggedSet[] }).set_list = lists[i]!;
+      const raw = lists[i];
+      if (!raw?.length) return;
+      if (s.isometric) {
+        const peaks = isoPeaksLb(raw);
+        if (peaks.length) (s as typeof s & { iso_peaks_lb?: number[] }).iso_peaks_lb = peaks;
+      } else (s as typeof s & { set_list?: LoggedSet[] }).set_list = voltraSetList(raw);
     });
     await archive("voltra", all);
     const sessions = all

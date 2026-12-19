@@ -14,6 +14,8 @@ import { parseInjuries, type Injury } from "./injuries";
 import { parseDayNotes, type DayNote } from "./dayNotes";
 import { parseGoals, type Goals } from "./goals";
 import { parsePlan, type PlanFile } from "./plan";
+import type { Tape } from "./review";
+import { parse as parseYaml } from "yaml";
 import { ANCHORS } from "./metrics";
 import { exerciseCards, tryItems, missingStations, readEquipment, type Equipment, type ExerciseCard } from "./gym";
 import { combine, e1rmSeries, historyPath } from "./history";
@@ -63,6 +65,10 @@ export type DayState = {
   goals: Goals | null;
   /** The 26-week plan (program/plan.yaml), parsed; the page measures it against what happened. */
   plan: PlanFile | null;
+  /** Every tape measurement, for the Sunday review. */
+  tape: Tape[];
+  /** The isometric test's lifts, in the order they're done (program/testing.yaml). */
+  testLifts: string[];
   /** Every weigh-in, for the plan's bodyweight baseline. */
   weighIns: Array<{ date: string; lb: number }>;
   /** Each anchor's estimated 1RM per training day, from all history. */
@@ -122,6 +128,7 @@ export async function loadDay(): Promise<DayState> {
       "logs/rest-days.json",
       "program/current.yaml",
       "program/plan.yaml",
+      "program/testing.yaml",
       "logs/workouts.json",
       "logs/injuries.json",
       "logs/day-notes.json",
@@ -259,6 +266,8 @@ export async function loadDay(): Promise<DayState> {
     program,
     goals: parseGoals(files["athlete/profile.yaml"] ?? null),
     plan: parsePlan(files["program/plan.yaml"]),
+    tape: parseTape(measCsv),
+    testLifts: testLifts(files["program/testing.yaml"]),
     weighIns: (bwCsv ?? "")
       .trimEnd()
       .split("\n")
@@ -292,4 +301,41 @@ function anchorSeries(
   }
   const s = all.voltra.find((v) => !v.unnamed && v.actions?.length === 1 && a.match.test(v.actions[0]));
   return e1rmSeries([], all.voltra, undefined, s?.action_ids?.[0]);
+}
+
+/**
+ * logs/measurements.csv, read by its header so old files (one arm column) and new ones
+ * (left and right) both work; any field may be blank. `arm` is the average of left and
+ * right when either was taped, else the old single number.
+ */
+export function parseTape(csv: string | null | undefined): Tape[] {
+  const num = (v: string | undefined) => (v && Number(v) > 0 ? Number(v) : undefined);
+  const [head, ...rows] = (csv ?? "").trimEnd().split("\n");
+  const col = (head ?? "").split(",");
+  const at = (r: string[], name: string) => num(r[col.indexOf(name)]);
+  return rows
+    .map((r) => r.split(","))
+    .filter(([d]) => /^\d{4}-\d{2}-\d{2}$/.test(d ?? ""))
+    .map((r) => {
+      const left = at(r, "arm_left_in");
+      const right = at(r, "arm_right_in");
+      const both = [left, right].filter((x): x is number => x != null);
+      return {
+        date: r[0],
+        waist: at(r, "waist_in"),
+        arm: both.length ? Math.round((both.reduce((a, b) => a + b, 0) / both.length) * 100) / 100 : at(r, "arm_in"),
+        armLeft: left,
+        armRight: right,
+        shoulder: at(r, "shoulder_in"),
+      };
+    });
+}
+
+function testLifts(raw: string | null | undefined): string[] {
+  try {
+    const t = parseYaml(raw ?? "") as { lifts?: Array<{ id?: string }> } | null;
+    return (t?.lifts ?? []).map((l) => l.id ?? "").filter(Boolean);
+  } catch {
+    return [];
+  }
 }
