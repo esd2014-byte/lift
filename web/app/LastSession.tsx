@@ -7,6 +7,7 @@ import type { DayDetail, DayExercise, Question } from "@/lib/recent";
 import type { DayNote } from "@/lib/dayNotes";
 import type { LoggedSet } from "@/lib/metrics";
 import DayNotes from "./DayNotes";
+import SetRows from "./SetRows";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const md = (iso: string) => {
@@ -15,13 +16,6 @@ const md = (iso: string) => {
 };
 const weekdayShort = (iso: string) =>
   new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
-
-/** "135 × 10", "45 s", "8 reps" */
-function setText(s: LoggedSet) {
-  if (s.seconds && !s.reps) return `${s.seconds} s`;
-  if (s.lb) return `${s.lb} × ${s.reps ?? "?"}`;
-  return `${s.reps ?? "?"} reps`;
-}
 
 /**
  * The last session, every exercise and every set, from Hevy and the Voltra together,
@@ -109,8 +103,6 @@ function Day({ day }: { day: DayDetail }) {
 
 function Logged({ date, e }: { date: string; e: DayExercise }) {
   const [editing, setEditing] = useState(false);
-  const work = e.sets.filter((s) => !s.warmup);
-  const warm = e.sets.filter((s) => s.warmup);
   return (
     <li className="logex">
       <div className="logexhead">
@@ -125,6 +117,7 @@ function Logged({ date, e }: { date: string; e: DayExercise }) {
           </button>
         )}
       </div>
+      {e.verdict && !editing && <p className={`verdict v-${e.verdict.kind}`}>{e.verdict.text}</p>}
       {editing ? (
         <Editor
           date={date}
@@ -132,11 +125,10 @@ function Logged({ date, e }: { date: string; e: DayExercise }) {
           onDone={() => setEditing(false)}
         />
       ) : (
-        <p className="setline num">
-          {warm.length > 0 && <span className="warm">{warm.map(setText).join(" · ")} · </span>}
-          {work.map(setText).join(" · ") || "no sets"}
-          {e.summary && <span className="muted"> (summary only)</span>}
-        </p>
+        <>
+          <SetRows sets={e.sets} label={`${e.name} sets`} />
+          {e.summary && <p className="hint">Summary only: the log kept no set-by-set detail for this day.</p>}
+        </>
       )}
     </li>
   );

@@ -38,6 +38,8 @@ export type ExerciseCard = {
   e1rm: number | null;
   /** Best estimated 1RM per training day, oldest first. */
   trend: Array<{ date: string; e1rm: number }>;
+  /** Every set of that last session, for the set rows. Empty when only a summary exists. */
+  lastSets: import("./metrics").LoggedSet[];
 };
 
 export const INACTIVE = new Set(["inactive", "retired"]);

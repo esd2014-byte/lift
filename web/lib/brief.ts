@@ -67,6 +67,8 @@ export type DayState = {
   corrections: Correction[];
   /** The Voltra's single-cable ceiling: above it the doubler is on and the device set to half. */
   voltraMaxLb: number;
+  /** Every session there is (archive plus recent), with hand fixes applied. */
+  history: { hevy: DigestSession[]; voltra: VoltraSession[] };
 };
 
 function daysBetween(a: string, b: string) {
@@ -250,6 +252,7 @@ export async function loadDay(): Promise<DayState> {
     injuries: parseInjuries(files["logs/injuries.json"] ?? null),
     dayNotes: parseDayNotes(files["logs/day-notes.json"] ?? null),
     corrections,
+    history: everything,
     gym: {
       equipment,
       exercises: exerciseCards(files, everything),

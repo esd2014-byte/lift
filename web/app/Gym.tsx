@@ -6,6 +6,7 @@ import { isActive, LISTS, type Equipment, type ExerciseCard, type ListId } from 
 import { EQUIPMENT_NAMES, type TryItem } from "@/lib/tryList";
 import type { Trip } from "@/lib/trips";
 import Trips from "./Trips";
+import SetRows from "./SetRows";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const md = (iso: string) => {
@@ -256,9 +257,13 @@ function ExerciseCardView({
       {c.stationName && <p className="station">{c.stationName}</p>}
       {c.last ? (
         <p className="exnums num">
-          <b>{c.last.lb != null ? `${lb(c.last.lb)} lb × ${c.last.reps}` : `${c.last.reps} reps`}</b>
-          <span className="sep"> · </span>
-          {md(c.last.date)}
+          Last <b>{md(c.last.date)}</b>
+          {!c.lastSets.length && (
+            <>
+              <span className="sep"> · </span>
+              <b>{c.last.lb != null ? `${lb(c.last.lb)} lb × ${c.last.reps}` : `${c.last.reps} reps`}</b>
+            </>
+          )}
           {c.e1rm != null && (
             <>
               <span className="sep"> · </span>1RM ~<b>{c.e1rm}</b>
@@ -270,6 +275,7 @@ function ExerciseCardView({
           No logged sets yet.
         </p>
       )}
+      {c.lastSets.length > 0 && <SetRows sets={c.lastSets} label={`${c.name}, last session`} />}
       <Trend points={c.trend} name={c.name} />
       <Rating name={c.name} value={c.tolerance} onRate={(v) => onRate(c, v)} />
       {c.locked ? (

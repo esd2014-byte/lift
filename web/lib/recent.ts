@@ -1,3 +1,4 @@
+import { bestE1rm, verdict, type Verdict } from "./verdict";
 import type { DigestSession, LoggedSet, VoltraSession } from "./metrics";
 import { voltraName, type Correction } from "./corrections";
 import type { WorkoutEntry } from "./workouts";
@@ -154,6 +155,8 @@ export type DayExercise = {
   /** No per-set detail in the log (older than two weeks): sets rebuilt from the summary. */
   summary: boolean;
   corrected: boolean;
+  /** How it went against your own history (lib/verdict.ts). */
+  verdict: Verdict | null;
 };
 
 export type DayDetail = {
@@ -178,14 +181,44 @@ export function loggedDates(
     .slice(0, n);
 }
 
-/** Everything logged on a day, across Hevy and the Voltra, set by set. */
+/** A Hevy exercise's sets, or rebuilt from the summary when the log kept no detail. */
+export function hevySets(e: DigestSession["exercises"][number]): LoggedSet[] {
+  return (
+    e.set_list ??
+    Array.from({ length: e.sets }, () => ({
+      lb: e.top?.lb ?? null,
+      reps: e.top?.reps ?? null,
+      seconds: e.top?.seconds ?? null,
+    }))
+  );
+}
+
+/** The verdict from every earlier session of the same thing. `earlier` is oldest first. */
+function judge(sets: LoggedSet[], earlier: LoggedSet[][]): Verdict | null {
+  const best = earlier.reduce<number | null>((m, s) => {
+    const e = bestE1rm(s);
+    return e != null && (m == null || e > m) ? e : m;
+  }, null);
+  return verdict(sets, earlier.at(-1) ?? null, best);
+}
+
+/**
+ * Everything logged on a day, across Hevy and the Voltra, set by set, each with a
+ * verdict. `history` (archive plus recent) is what the verdicts compare against;
+ * without it, the sessions passed in.
+ */
 export function dayDetail(
   hevy: DigestSession[],
   voltra: VoltraSession[],
   workouts: WorkoutEntry[],
   corrections: Correction[],
-  date: string
+  date: string,
+  history?: { hevy: DigestSession[]; voltra: VoltraSession[] }
 ): DayDetail {
+  const pastHevy = [...(history?.hevy ?? hevy)].filter((s) => s.date < date).sort((a, b) => (a.date < b.date ? -1 : 1));
+  const pastVoltra = [...(history?.voltra ?? voltra)]
+    .filter((s) => s.date < date)
+    .sort((a, b) => (a.date < b.date ? -1 : 1));
   const fixed = (source: "hevy" | "voltra", name: string) =>
     corrections.some((c) => c.date === date && c.source === source && c.exercise.toLowerCase() === name.toLowerCase());
   const h = hevy.filter((s) => s.date === date);
@@ -195,20 +228,47 @@ export function dayDetail(
   const exercises: DayExercise[] = [];
   for (const s of h)
     for (const e of s.exercises ?? []) {
-      const sets: LoggedSet[] =
-        e.set_list ??
-        Array.from({ length: e.sets }, () => ({
-          lb: e.top?.lb ?? null,
-          reps: e.top?.reps ?? null,
-          seconds: e.top?.seconds ?? null,
-        }));
-      exercises.push({ source: "hevy", name: e.name, sets, summary: !e.set_list, corrected: fixed("hevy", e.name) });
+      const sets = hevySets(e);
+      const want = e.name.toLowerCase();
+      const earlier = pastHevy.flatMap((p) =>
+        (p.exercises ?? []).filter((x) => x.name?.toLowerCase() === want).map(hevySets)
+      );
+      exercises.push({
+        source: "hevy",
+        name: e.name,
+        sets,
+        summary: !e.set_list,
+        corrected: fixed("hevy", e.name),
+        verdict: judge(sets, earlier),
+      });
     }
   for (const s of v) {
     const name = voltraName(s);
     const perSet = Math.max(1, Math.round(s.reps / Math.max(1, s.sets)));
     const sets: LoggedSet[] = s.set_list ?? Array.from({ length: s.sets }, () => ({ lb: null, reps: perSet }));
-    exercises.push({ source: "voltra", name, sets, summary: !s.set_list, corrected: fixed("voltra", name) });
+    // Only a session of one named movement can be compared: "Free exercises" could be anything.
+    const id = !s.unnamed && s.action_ids?.length === 1 ? s.action_ids[0] : null;
+    const earlier =
+      id == null
+        ? null
+        : pastVoltra
+            .filter((p) => !p.unnamed && p.action_ids?.length === 1 && p.action_ids[0] === id)
+            .map(
+              (p) =>
+                p.set_list ??
+                Array.from({ length: p.sets }, () => ({
+                  lb: null,
+                  reps: Math.max(1, Math.round(p.reps / Math.max(1, p.sets))),
+                }))
+            );
+    exercises.push({
+      source: "voltra",
+      name,
+      sets,
+      summary: !s.set_list,
+      corrected: fixed("voltra", name),
+      verdict: earlier ? judge(sets, earlier) : null,
+    });
   }
 
   const liftMinutes = w.map((x) => x.minutes).find((m) => typeof m === "number") ?? null;
