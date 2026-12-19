@@ -186,7 +186,7 @@ export default async function Page() {
             content: (
               <LastSession
                 days={loggedDates(state.sessions, state.voltraSessions, state.workouts, state.today).map((d) =>
-                  dayDetail(state.sessions, state.voltraSessions, state.workouts, state.corrections, d)
+                  dayDetail(state.sessions, state.voltraSessions, state.workouts, state.corrections, d, state.history)
                 )}
                 notes={state.dayNotes}
                 noteDates={noteDates(state.today)}

@@ -1,7 +1,8 @@
 import { isMap, isSeq, parse, parseDocument, type YAMLMap, type YAMLSeq } from "yaml";
 import { lastLogged, lastOnVoltra } from "./loadGuess";
 import { hevyTitles } from "./hevyRoutine";
-import type { DigestSession, VoltraSession } from "./metrics";
+import type { DigestSession, LoggedSet, VoltraSession } from "./metrics";
+import { hevySets } from "./recent";
 import { stationLabel } from "./programDay";
 import { e1rmSeries } from "./history";
 import { tryList, CATALOG_PATH, TRY_PATH, type TryItem } from "./tryList";
@@ -211,6 +212,25 @@ function lastHevy(sessions: DigestSession[], title: string | undefined) {
 
 type Files = Record<string, string | null | undefined>;
 
+/** Every set of the session the card's "last" came from, for the set rows. */
+function lastSetsOf(
+  hevy: DigestSession[],
+  voltra: VoltraSession[],
+  last: { date: string; where: "Hevy" | "Voltra" } | null,
+  title: string | undefined,
+  action: number | undefined
+): LoggedSet[] {
+  if (!last) return [];
+  if (last.where === "Hevy") {
+    const want = title?.toLowerCase();
+    for (const s of hevy.filter((x) => x.date === last.date))
+      for (const e of s.exercises ?? []) if (e.name?.toLowerCase() === want) return hevySets(e);
+    return [];
+  }
+  const s = voltra.find((x) => x.date === last.date && x.action_ids?.length === 1 && x.action_ids[0] === action);
+  return s?.set_list ?? [];
+}
+
 /** Hevy exercises outside the library, to rate (lib/tryList.ts). */
 export function tryItems(files: Files, hevyAll: DigestSession[]): TryItem[] {
   const known: string[] = [...hevyTitles(files["scripts/hevy_mapping.yaml"] ?? null).values()];
@@ -287,6 +307,7 @@ export function exerciseCards(files: Files, all?: { hevy: DigestSession[]; voltr
         last,
         e1rm: last?.lb ? Math.round(last.lb * (1 + last.reps / 30)) : null,
         trend: e1rmSeries(all?.hevy ?? hevy, all?.voltra ?? voltra, titles.get(id), action),
+        lastSets: lastSetsOf(all?.hevy ?? hevy, all?.voltra ?? voltra, last, titles.get(id), action),
       });
     }
   }
