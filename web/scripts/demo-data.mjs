@@ -136,6 +136,32 @@ const digest = (sessions, extra) =>
 writeFileSync(join(out, "logs/hevy/recent.json"), digest(hevy, {}));
 writeFileSync(join(out, "logs/voltra/recent.json"), digest(voltra, { unnamed_count: 0 }));
 // The permanent archive, one file per source per year, as the sync keeps it.
+// Two made-up isometric tests: the plan's first Monday and the start of block 2.
+{
+  const dow0 = (new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7;
+  const tests = [
+    [dow0 + 35, [300, 310, 305], [150, 152, 149], [58, 60, 59]],
+    [dow0 + 7, [318, 322, 320], [154, 156, 151], [60, 61, 61]],
+  ];
+  for (const [ago, dl, row, curl] of tests)
+    for (const [i, [name, peaks]] of [
+      ["Deadlift", dl],
+      ["Seated Cable Row", row],
+      ["Cable Bicep Curl", curl],
+    ].entries())
+      voltra.push({
+        date: daysAgo(ago),
+        start: `${daysAgo(ago)}T1${i}:00:00.000Z`,
+        actions: [name],
+        unnamed: false,
+        sets: 3,
+        reps: 0,
+        avg_force_lb: null,
+        max_force_lb: Math.max(...peaks),
+        isometric: true,
+        iso_peaks_lb: peaks,
+      });
+}
 for (const [source, sessions] of [
   ["hevy", hevy],
   ["voltra", voltra],
@@ -181,7 +207,17 @@ const bw = ["date,weight_lb"];
 for (let n = 30; n >= 1; n--)
   if (n % 4 !== 0) bw.push(`${daysAgo(n)},${(178 + (30 - n) * 0.05 + ((n * 7) % 5) * 0.1).toFixed(1)}`);
 writeFileSync(join(out, "logs/bodyweight.csv"), bw.join("\n") + "\n");
-writeFileSync(join(out, "logs/measurements.csv"), `date,waist_in,arm_in,shoulder_in\n${daysAgo(12)},33.5,15.25,48.5\n`);
+{
+  // A Sunday tape every week of the demo plan: arms creeping up, waist mostly holding.
+  const dow0 = (new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7;
+  const rows = [];
+  for (let k = 5; k >= 0; k--) {
+    const ago = dow0 + 1 + k * 7 - 7; // that week's Sunday
+    if (ago < 0) continue;
+    rows.push(`${daysAgo(ago)},${(33.2 + (5 - k) * 0.08).toFixed(2)},${(15 + (5 - k) * 0.05).toFixed(2)},48.5`);
+  }
+  writeFileSync(join(out, "logs/measurements.csv"), `date,waist_in,arm_in,shoulder_in\n${rows.join("\n")}\n`);
+}
 
 // The program started four weeks ago; one injury on the mend, one long gone.
 const programPath = join(out, "program/current.yaml");
@@ -212,6 +248,19 @@ blocks:
   - {name: Build 5, phase: gain, weeks: 4, deload_week: 4, focus: "Consolidate"}
   - {name: Cut 1, phase: cut, weeks: 4, focus: "Heavy loads, less volume"}
   - {name: Finish, phase: cut, weeks: 2, focus: "Hold strength"}
+review:
+  sessions: {pass: 6, watch: 5}
+  bodyweight: {min_weigh_ins: 4, band_lb_per_week: {gain: [0.25, 0.65], cut: [-1.0, -0.5]}}
+  tape: {waist_in_per_lb_gained: 0.1, noise_in: 0.25, arm_gain_in: 0.5}
+  isometric: {gain_pct_per_block: 3, cut_max_drop_pct: 3}
+  rules:
+    - {id: eat_more, when: rate under band 2 weeks, then: Eat about 200 kcal a day more.}
+    - {id: eat_less, when: rate over band 2 weeks, then: Eat about 200 kcal a day less.}
+    - {id: waist, when: waist over limit, then: "Eat about 200 kcal a day less, even if the weight is on track."}
+    - {id: weigh_in, when: under 4 weigh-ins, then: Weigh in every morning this week.}
+    - {id: tape, when: no tape, then: Tape tomorrow morning.}
+    - {id: iso_program, when: test under target, then: Change that lift's rep range next block.}
+    - {id: iso_attendance, when: test under target, then: "That's the missed sessions, not the program."}
 `
 );
 const at = (n) => `${daysAgo(n)}T13:00:00.000Z`;

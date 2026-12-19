@@ -35,7 +35,12 @@ export default function Body({ state }: { state: DayState }) {
   const camRef = useRef<HTMLInputElement>(null);
   const libRef = useRef<HTMLInputElement>(null);
 
-  const measDue = dueState(state.measurements.daysSince);
+  // Tape day is Sunday, for the Sunday review: due every Sunday it isn't in yet.
+  const sunday = new Date(`${state.today}T12:00:00Z`).getUTCDay() === 0;
+  const measDue =
+    sunday && state.measurements.daysSince !== 0
+      ? { kind: "due" as const, text: "Due today: Sunday review" }
+      : dueState(state.measurements.daysSince);
   const photoDue = dueState(state.photos.daysSince);
 
   // Log stays tappable: a button that silently does nothing reads as broken. The

@@ -1879,3 +1879,73 @@ input.wideinput,
 .planfacts .ok {
   color: var(--ok);
 }
+
+/* The Sunday review (app/Review.tsx). */
+.scorecard,
+.weeks {
+  margin-top: 8px;
+}
+.scorecard td,
+.scorecard th {
+  padding: 7px 6px 7px 0;
+  border-top: 1px solid var(--border);
+  vertical-align: top;
+}
+.scorecard tr:first-child th,
+.scorecard tr:first-child td {
+  border-top: none;
+}
+.scorecard th {
+  font-family: inherit;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 0.9rem;
+  color: var(--ink);
+  white-space: normal;
+}
+.scorecard .tgt {
+  display: block;
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 450;
+}
+.scorecard .val {
+  text-align: right;
+  font-size: 0.88rem;
+}
+.scorecard .mark {
+  width: 1.3em;
+  font-weight: 700;
+  color: var(--muted);
+}
+.scorecard .st-pass .mark {
+  color: var(--ok);
+}
+.scorecard .st-watch .mark {
+  color: var(--due);
+}
+.scorecard .st-miss .mark,
+.scorecard .st-miss .val {
+  color: var(--bad);
+}
+.weeks td {
+  padding: 5px 8px 5px 0;
+}
+.weeks th {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 0.78rem;
+}
+.tablewrap {
+  overflow-x: auto;
+}
+.fired {
+  margin: 10px 0 0;
+  padding: 8px 10px 8px 26px;
+  border-radius: 8px;
+  background: var(--due-soft);
+  font-size: 0.88rem;
+}
+.fired li + li {
+  margin-top: 4px;
+}

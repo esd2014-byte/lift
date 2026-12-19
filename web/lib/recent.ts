@@ -243,6 +243,13 @@ export function dayDetail(
       });
     }
   for (const s of v) {
+    if (s.isometric) {
+      // The test: each attempt's peak force, held 5 seconds.
+      const name = `${s.unnamed ? "Isometric test" : `${voltraName(s)}, isometric test`}`;
+      const sets: LoggedSet[] = (s.iso_peaks_lb ?? []).map((lb) => ({ lb, reps: null, seconds: 5 }));
+      exercises.push({ source: "voltra", name, sets, summary: false, corrected: false, verdict: null });
+      continue;
+    }
     const name = voltraName(s);
     const perSet = Math.max(1, Math.round(s.reps / Math.max(1, s.sets)));
     const sets: LoggedSet[] = s.set_list ?? Array.from({ length: s.sets }, () => ({ lb: null, reps: perSet }));
@@ -252,7 +259,7 @@ export function dayDetail(
       id == null
         ? null
         : pastVoltra
-            .filter((p) => !p.unnamed && p.action_ids?.length === 1 && p.action_ids[0] === id)
+            .filter((p) => !p.unnamed && !p.isometric && p.action_ids?.length === 1 && p.action_ids[0] === id)
             .map(
               (p) =>
                 p.set_list ??

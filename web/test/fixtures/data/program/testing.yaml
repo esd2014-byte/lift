@@ -1,0 +1,5 @@
+# Synthetic. The isometric test's lifts, in the order they're done.
+lifts:
+  - id: voltra_deadlift
+  - id: voltra_row
+  - id: voltra_curl

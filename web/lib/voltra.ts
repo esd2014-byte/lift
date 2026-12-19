@@ -101,7 +101,13 @@ export type VoltraWorkout = {
   totalPullVolumeLbs?: number;
   totalPullDistanceMm?: number;
   workoutTypeName?: string;
+  /** 5 is an isometric test (Cortex docs, drill-down.md). */
+  workoutType?: number;
 };
+
+/** An isometric workout is a strength test, not training sets. */
+export const isIsometric = (w: { workoutType?: number; workoutTypeName?: string }) =>
+  w.workoutType === 5 || /isometric/i.test(w.workoutTypeName ?? "");
 
 /** One set of a saved workout: what the device was set to and what it measured. */
 export type VoltraSet = {
@@ -110,7 +116,18 @@ export type VoltraSet = {
   repCount?: number | null;
   maxPullForceLbs?: number | null;
   durationSec?: number | null;
+  /** Isometric workouts only: the test's result. Forces in newtons. */
+  isometricResult?: { peakForceN?: number } | null;
 };
+
+const N_PER_LBF = 4.4482216152605;
+/** Each attempt's peak force in lb, in order; attempts with no result are left out. */
+export function isoPeaksLb(sets: VoltraSet[]): number[] {
+  return sets
+    .map((s) => s.isometricResult?.peakForceN)
+    .filter((n): n is number => typeof n === "number" && n > 0)
+    .map((n) => Math.round((n / N_PER_LBF) * 10) / 10);
+}
 
 /** GET /workout/{id}/sets: the path `voltra workout sets` calls (CLI 0.2.25). */
 export async function listWorkoutSets(id: number | string): Promise<VoltraSet[]> {
