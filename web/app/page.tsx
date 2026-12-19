@@ -13,6 +13,8 @@ import Motivation from "./Motivation";
 import Tabs from "./Tabs";
 import Injuries from "./Injuries";
 import { noteTrainedDates } from "@/lib/dayNotes";
+import { planView } from "@/lib/plan";
+import Plan from "./Plan";
 import Body from "./Body";
 import Today from "./Today";
 import Program from "./Program";
@@ -96,6 +98,15 @@ export default async function Page() {
   const merged = mergeSources(state.sessions, state.voltraSessions, liftDates);
   const metrics = computeMetrics(merged, state.today, state.restDays);
   const brief = state.briefMarkdown ? briefParts(state.briefMarkdown) : null;
+  const plan = state.plan
+    ? planView(state.plan, {
+        today: state.today,
+        trainingDates: merged.map((s) => s.date),
+        bodyweight: state.weighIns,
+        rolling7: state.bodyweight.rolling7,
+        anchors: state.anchorSeries,
+      })
+    : null;
   const trip = activeTrip(state.trips, state.today);
   const activeInjuries = state.injuries.filter((i) => i.status === "active").map((i) => i.title);
 
@@ -199,7 +210,9 @@ export default async function Page() {
             label: "Progress",
             content: (
               <>
+                {plan && <Plan v={plan} today={state.today} />}
                 <Program
+                  hasPlan={!!plan}
                   html={brief ? renderMarkdown(brief.main) : ""}
                   moreHtml={brief?.more ? renderMarkdown(brief.more) : ""}
                   workoutDay={state.briefData ? workoutDay(state.briefData, state.dayNames) : null}

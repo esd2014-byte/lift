@@ -25,7 +25,10 @@ export default function Program({
   metrics,
   lastByDay,
   today,
+  hasPlan = false,
 }: {
+  /** The 26-week plan is shown above, so the old block line would only repeat (or contradict) it. */
+  hasPlan?: boolean;
   html: string;
   /** The brief's optional "## More" section, shown collapsed. */
   moreHtml: string;
@@ -102,14 +105,13 @@ export default function Program({
             Where you are
           </p>
           <ul className="facts">
-            {week !== null && (
+            {week !== null && !hasPlan && (!blockWeeks || week <= blockWeeks) && (
               <li>
                 <b>{cap(program?.meta.block ?? "current")} block</b>, week <span className="num">{week}</span>
                 {blockWeeks ? (
                   <>
                     {" "}
                     of <span className="num">{blockWeeks}</span>
-                    {week > blockWeeks && <>: the block is done, time to reassess</>}
                   </>
                 ) : null}
               </li>
