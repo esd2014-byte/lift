@@ -17,6 +17,8 @@ export const VARIANT_NAMES: Record<string, string> = {
   full: "As planned",
   beast: "Beast mode",
   minimum: "Quick",
+  shorter: "Shorter",
+  harder: "Harder",
   travel: "Traveling",
   rest: "Rest day",
 };

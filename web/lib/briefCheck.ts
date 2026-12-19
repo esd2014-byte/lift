@@ -1,3 +1,4 @@
+import { withSteps } from "./variantSteps";
 import { VARIANT_ORDER, type Alternate, type BriefData, type Row, type Variant } from "./types";
 
 /**
@@ -71,7 +72,8 @@ function variantsOf(vIn: Record<string, unknown>, problems: string[], prefix = "
     if (v) variants[k] = v;
     else problems.push(`${prefix}${k}: unusable, dropped`);
   }
-  return variants;
+  // The slider's in-between steps, built from the coach's pick (lib/variantSteps.ts).
+  return withSteps(variants);
 }
 
 /** The coach's other full days. A bad one is dropped; it never sinks today's brief. */

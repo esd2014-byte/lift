@@ -59,3 +59,5 @@ export type BriefData = {
 };
 
 export const VARIANT_ORDER = ["full", "beast", "minimum", "travel"] as const;
+/** What a workout can start as: the brief's variants plus the slider's built steps (lib/variantSteps.ts). */
+export const STARTABLE = [...VARIANT_ORDER, "shorter", "harder"] as const;
