@@ -1949,3 +1949,55 @@ input.wideinput,
 .fired li + li {
   margin-top: 4px;
 }
+
+/* The strength test (app/StrengthTest.tsx) and the link to it on Today's pumps. */
+.testlifts {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+.testlifts li {
+  padding: 9px 0;
+  border-top: 1px solid var(--border);
+}
+.testlifts li.due .testhead b:first-child {
+  color: var(--ink);
+}
+.testhead {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.testlast {
+  margin-left: auto;
+  font-size: 0.9rem;
+}
+.testlifts .hint {
+  margin: 3px 0 0;
+}
+#strength-test {
+  scroll-margin-top: 76px;
+}
+a.card.testdue {
+  display: block;
+  margin-bottom: 12px;
+  border: 1px solid var(--due);
+  background: var(--due-soft);
+  color: var(--ink);
+  text-decoration: none;
+}
+.testdue-body {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.92rem;
+}
+.testdue-go {
+  display: block;
+  margin-top: 6px;
+  font-weight: 600;
+  color: var(--accent);
+}
+details.restworkout > summary {
+  cursor: pointer;
+  font-weight: 600;
+}

@@ -15,7 +15,7 @@ import { parseDayNotes, type DayNote } from "./dayNotes";
 import { parseGoals, type Goals } from "./goals";
 import { parsePlan, type PlanFile } from "./plan";
 import type { Tape } from "./review";
-import { parse as parseYaml } from "yaml";
+import { parseTestLifts, type TestLift } from "./strengthTest";
 import { ANCHORS } from "./metrics";
 import { exerciseCards, tryItems, missingStations, readEquipment, type Equipment, type ExerciseCard } from "./gym";
 import { combine, e1rmSeries, historyPath } from "./history";
@@ -68,7 +68,7 @@ export type DayState = {
   /** Every tape measurement, for the Sunday review. */
   tape: Tape[];
   /** The isometric test's lifts, in the order they're done (program/testing.yaml). */
-  testLifts: string[];
+  testLifts: TestLift[];
   /** Every weigh-in, for the plan's bodyweight baseline. */
   weighIns: Array<{ date: string; lb: number }>;
   /** Each anchor's estimated 1RM per training day, from all history. */
@@ -267,7 +267,7 @@ export async function loadDay(): Promise<DayState> {
     goals: parseGoals(files["athlete/profile.yaml"] ?? null),
     plan: parsePlan(files["program/plan.yaml"]),
     tape: parseTape(measCsv),
-    testLifts: testLifts(files["program/testing.yaml"]),
+    testLifts: parseTestLifts(files["program/testing.yaml"], files["scripts/voltra_mapping.yaml"]),
     weighIns: (bwCsv ?? "")
       .trimEnd()
       .split("\n")
@@ -329,13 +329,4 @@ export function parseTape(csv: string | null | undefined): Tape[] {
         shoulder: at(r, "shoulder_in"),
       };
     });
-}
-
-function testLifts(raw: string | null | undefined): string[] {
-  try {
-    const t = parseYaml(raw ?? "") as { lifts?: Array<{ id?: string }> } | null;
-    return (t?.lifts ?? []).map((l) => l.id ?? "").filter(Boolean);
-  } catch {
-    return [];
-  }
 }

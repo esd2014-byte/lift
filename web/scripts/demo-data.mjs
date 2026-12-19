@@ -136,12 +136,13 @@ const digest = (sessions, extra) =>
 writeFileSync(join(out, "logs/hevy/recent.json"), digest(hevy, {}));
 writeFileSync(join(out, "logs/voltra/recent.json"), digest(voltra, { unnamed_count: 0 }));
 // The permanent archive, one file per source per year, as the sync keeps it.
-// Two made-up isometric tests: the plan's first Monday and the start of block 2.
+// Two made-up isometric tests: the plan's first Monday and the start of block 2, where
+// the curl was skipped - so the demo shows a test still due.
 {
   const dow0 = (new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7;
   const tests = [
     [dow0 + 35, [300, 310, 305], [150, 152, 149], [58, 60, 59]],
-    [dow0 + 7, [318, 322, 320], [154, 156, 151], [60, 61, 61]],
+    [dow0 + 7, [318, 322, 320], [154, 156, 151], null],
   ];
   for (const [ago, dl, row, curl] of tests)
     for (const [i, [name, peaks]] of [
@@ -149,18 +150,19 @@ writeFileSync(join(out, "logs/voltra/recent.json"), digest(voltra, { unnamed_cou
       ["Seated Cable Row", row],
       ["Cable Bicep Curl", curl],
     ].entries())
-      voltra.push({
-        date: daysAgo(ago),
-        start: `${daysAgo(ago)}T1${i}:00:00.000Z`,
-        actions: [name],
-        unnamed: false,
-        sets: 3,
-        reps: 0,
-        avg_force_lb: null,
-        max_force_lb: Math.max(...peaks),
-        isometric: true,
-        iso_peaks_lb: peaks,
-      });
+      if (peaks)
+        voltra.push({
+          date: daysAgo(ago),
+          start: `${daysAgo(ago)}T1${i}:00:00.000Z`,
+          actions: [name],
+          unnamed: false,
+          sets: 3,
+          reps: 0,
+          avg_force_lb: null,
+          max_force_lb: Math.max(...peaks),
+          isometric: true,
+          iso_peaks_lb: peaks,
+        });
 }
 for (const [source, sessions] of [
   ["hevy", hevy],

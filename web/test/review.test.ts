@@ -7,9 +7,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parsePlan, planView } from "@/lib/plan";
-import { isoTests, reviewWeeks, reviewedWeek, type WeekReview } from "@/lib/review";
+import { reviewWeeks, reviewedWeek, type WeekReview } from "@/lib/review";
 import { isoPeaksLb } from "@/lib/voltra";
-import type { VoltraSession } from "@/lib/metrics";
 
 const plan = parsePlan(`meta: {starts: 2030-01-07, ends: 2030-07-07, sessions_per_week: 6}
 goal: Test
@@ -70,38 +69,6 @@ test("isoPeaksLb: newtons to lb, attempts without a result dropped", () => {
   );
 });
 
-test("isoTests: by name when the Voltra names it, else by order that day", () => {
-  const s = (start: string, peaks: number[], actions: string[] = []): VoltraSession & { start: string } => ({
-    date: "2030-01-07",
-    start,
-    actions,
-    unnamed: !actions.length,
-    sets: 3,
-    reps: 0,
-    avg_force_lb: null,
-    max_force_lb: null,
-    isometric: true,
-    iso_peaks_lb: peaks,
-  });
-  const lifts = ["voltra_deadlift", "voltra_row", "voltra_curl"];
-  const t = isoTests(
-    [
-      s("2030-01-07T10:00", [300, 310]),
-      s("2030-01-07T10:10", [150]),
-      s("2030-01-07T10:20", [60], ["Cable Bicep Curl"]),
-    ],
-    lifts
-  );
-  assert.deepEqual(
-    t.map((x) => [x.lift, x.peak]),
-    [
-      ["voltra_deadlift", 310],
-      ["voltra_row", 150],
-      ["voltra_curl", 60],
-    ]
-  );
-});
-
 test("a good gain week: 6 sessions, +0.5 lb/wk, waist inside its limit, nothing fires", () => {
   const weighIns = [...week("2030-01-07", 150), ...week("2030-01-14", 150.5), ...week("2030-01-21", 151)];
   const tape = [
@@ -152,8 +119,8 @@ test("no weigh-ins and no tape: those rules fire", () => {
 
 test("isometric: under the block's +3% fires the program rule with full attendance, attendance without", () => {
   const tests = [
-    { date: "2030-01-07", lift: "voltra_deadlift", peak: 300 },
-    { date: "2030-02-04", lift: "voltra_deadlift", peak: 303 },
+    { date: "2030-01-07", lift: "voltra_deadlift", name: "Deadlift", peak: 300 },
+    { date: "2030-02-04", lift: "voltra_deadlift", name: "Deadlift", peak: 303 },
   ];
   const full = Array.from({ length: 4 }, (_, i) => trained(day("2030-01-07", i * 7), 6)).flat();
   const good = reviewedWeek(run("2030-02-10", { tests, trainingDates: full }), "2030-02-10")!;
