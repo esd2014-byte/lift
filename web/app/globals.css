@@ -1721,7 +1721,7 @@ input.wideinput,
   position: absolute;
   top: 0;
   transform: translateX(-50%);
-  white-space: nowrap;
+  width: 4.6em;
 }
 .tick[aria-pressed="true"] {
   color: var(--accent);
@@ -1729,7 +1729,13 @@ input.wideinput,
 }
 .ticks .tick:first-child {
   transform: translateX(-9px);
+  text-align: left;
 }
 .ticks .tick:last-child {
   transform: translateX(calc(-100% + 9px));
+  text-align: right;
+}
+/* Traveling and Rest day share one row under the slider. */
+.intensity-wrap .variants .variant[data-v="rest"] {
+  grid-column: auto;
 }
