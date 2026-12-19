@@ -1792,3 +1792,90 @@ input.wideinput,
   color: var(--muted);
   font-weight: 450;
 }
+
+/* The 26-week plan (app/Plan.tsx): one cell per week, a gap between blocks. */
+.planstrip {
+  list-style: none;
+  display: flex;
+  gap: 2px;
+  margin: 12px 0 4px;
+  padding: 0;
+}
+.pw {
+  flex: 1;
+  height: 22px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  box-sizing: border-box;
+}
+.planstrip .pw.newblock {
+  margin-left: 4px;
+}
+.pw.full {
+  background: var(--ok);
+  border-color: var(--ok);
+}
+.pw.near {
+  background: var(--due);
+  border-color: var(--due);
+}
+.pw.short {
+  background: var(--bad);
+  border-color: var(--bad);
+}
+.pw.current {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.pw.deload {
+  background-image: repeating-linear-gradient(135deg, transparent 0 3px, var(--border-strong) 3px 4px);
+}
+.planphases {
+  display: flex;
+  gap: 8px;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.planphases span {
+  min-width: 0;
+}
+.planphases b {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.planlegend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin: 6px 0 0;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.planlegend .pw {
+  flex: none;
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+}
+.planverdict {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 0.9rem;
+}
+.planverdict.ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.planverdict.bad {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+.planfacts .bad {
+  color: var(--bad);
+}
+.planfacts .ok {
+  color: var(--ok);
+}

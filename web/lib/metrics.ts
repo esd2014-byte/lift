@@ -42,7 +42,7 @@ const WEEKLY_TARGET = 6;
 // Names are matched exactly and the source is enforced: a loose /deadlift/ once
 // scored a dumbbell RDL from Hevy against a barbell deadlift and showed a 35 lb
 // regression that never happened.
-const ANCHORS: Array<{ id: string; name: string; match: RegExp; source: "hevy" | "voltra" }> = [
+export const ANCHORS: Array<{ id: string; name: string; match: RegExp; source: "hevy" | "voltra" }> = [
   // Anchor swapped 2026-09-25: a single Voltra can't drive a two-handed press well,
   // and that lift was rated disliked. DB flat bench has real history behind it.
   { id: "flat_press", name: "DB Flat Bench", match: /^bench press \(dumbbell\)$/i, source: "hevy" },

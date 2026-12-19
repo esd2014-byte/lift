@@ -191,6 +191,29 @@ writeFileSync(
     .replace(/starts: \S+/, `starts: ${daysAgo(10)}`)
     .replace(/next: \S+/, `next: ${daysAgo(-18)}`)
 );
+// A made-up 26-week plan that began five Mondays ago, so the strip has history.
+const dow = (new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7; // Monday = 0
+const planStart = daysAgo(dow + 35);
+writeFileSync(
+  join(out, "program/plan.yaml"),
+  `meta:
+  starts: ${planStart}
+  ends: ${daysAgo(dow + 35 - 26 * 7 + 1)}
+  sessions_per_week: 6
+goal: Demo goal. Add 8 lb, then cut.
+phases:
+  - {id: gain, name: Lean gain, weeks: 20, bodyweight_lb_per_week: 0.4, strength_pct_per_week: 0.75}
+  - {id: cut, name: Cut, weeks: 6, bodyweight_lb_per_week: -0.75, strength_pct_per_week: 0}
+blocks:
+  - {name: Build 1, phase: gain, weeks: 4, deload_week: 4, focus: "Base volume"}
+  - {name: Build 2, phase: gain, weeks: 4, deload_week: 4, focus: "More arms and shoulders"}
+  - {name: Build 3, phase: gain, weeks: 4, deload_week: 4, focus: "Push the anchors"}
+  - {name: Build 4, phase: gain, weeks: 4, deload_week: 4, focus: "Peak volume"}
+  - {name: Build 5, phase: gain, weeks: 4, deload_week: 4, focus: "Consolidate"}
+  - {name: Cut 1, phase: cut, weeks: 4, focus: "Heavy loads, less volume"}
+  - {name: Finish, phase: cut, weeks: 2, focus: "Hold strength"}
+`
+);
 const at = (n) => `${daysAgo(n)}T13:00:00.000Z`;
 writeFileSync(
   join(out, "logs/injuries.json"),

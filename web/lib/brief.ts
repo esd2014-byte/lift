@@ -13,8 +13,10 @@ import { parseProgram, programBriefs, type Program } from "./programDay";
 import { parseInjuries, type Injury } from "./injuries";
 import { parseDayNotes, type DayNote } from "./dayNotes";
 import { parseGoals, type Goals } from "./goals";
+import { parsePlan, type PlanFile } from "./plan";
+import { ANCHORS } from "./metrics";
 import { exerciseCards, tryItems, missingStations, readEquipment, type Equipment, type ExerciseCard } from "./gym";
-import { combine, historyPath } from "./history";
+import { combine, e1rmSeries, historyPath } from "./history";
 import { CATALOG_PATH, TRY_PATH, type TryItem } from "./tryList";
 import { activeTrip, parseTrips, tripRestDays, type Trip } from "./trips";
 
@@ -59,6 +61,12 @@ export type DayState = {
   programDays: Record<string, BriefData>;
   program: Program | null;
   goals: Goals | null;
+  /** The 26-week plan (program/plan.yaml), parsed; the page measures it against what happened. */
+  plan: PlanFile | null;
+  /** Every weigh-in, for the plan's bodyweight baseline. */
+  weighIns: Array<{ date: string; lb: number }>;
+  /** Each anchor's estimated 1RM per training day, from all history. */
+  anchorSeries: Array<Array<{ date: string; e1rm: number }>>;
   injuries: Injury[];
   dayNotes: DayNote[];
   gym: { equipment: Equipment | null; exercises: ExerciseCard[]; tryList: TryItem[] };
@@ -113,6 +121,7 @@ export async function loadDay(): Promise<DayState> {
       "logs/measurements.csv",
       "logs/rest-days.json",
       "program/current.yaml",
+      "program/plan.yaml",
       "logs/workouts.json",
       "logs/injuries.json",
       "logs/day-notes.json",
@@ -249,6 +258,15 @@ export async function loadDay(): Promise<DayState> {
     programDays,
     program,
     goals: parseGoals(files["athlete/profile.yaml"] ?? null),
+    plan: parsePlan(files["program/plan.yaml"]),
+    weighIns: (bwCsv ?? "")
+      .trimEnd()
+      .split("\n")
+      .slice(1)
+      .map((r) => r.split(","))
+      .filter(([d, v]) => /^\d{4}-\d{2}-\d{2}$/.test(d ?? "") && Number(v) > 0)
+      .map(([d, v]) => ({ date: d, lb: Number(v) })),
+    anchorSeries: ANCHORS.map((a) => anchorSeries(everything, a)),
     injuries: parseInjuries(files["logs/injuries.json"] ?? null),
     dayNotes: parseDayNotes(files["logs/day-notes.json"] ?? null),
     corrections,
@@ -261,4 +279,17 @@ export async function loadDay(): Promise<DayState> {
     voltraMaxLb: voltraMaxLb(files["gym/equipment.yaml"]),
     trips,
   };
+}
+
+/** One anchor's estimated 1RM by day, matched the way the strength index matches it. */
+function anchorSeries(
+  all: { hevy: DigestSession[]; voltra: VoltraSession[] },
+  a: (typeof ANCHORS)[number]
+): Array<{ date: string; e1rm: number }> {
+  if (a.source === "hevy") {
+    const title = all.hevy.flatMap((s) => s.exercises ?? []).find((e) => a.match.test(e.name ?? ""))?.name;
+    return e1rmSeries(all.hevy, [], title, undefined);
+  }
+  const s = all.voltra.find((v) => !v.unnamed && v.actions?.length === 1 && a.match.test(v.actions[0]));
+  return e1rmSeries([], all.voltra, undefined, s?.action_ids?.[0]);
 }
