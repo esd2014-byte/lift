@@ -16,7 +16,9 @@ import { noteTrainedDates } from "@/lib/dayNotes";
 import { planView } from "@/lib/plan";
 import Plan from "./Plan";
 import Review from "./Review";
-import { isoTests, reviewWeeks, reviewedWeek } from "@/lib/review";
+import { reviewWeeks, reviewedWeek } from "@/lib/review";
+import { isoTests, testSchedule, testStatus } from "@/lib/strengthTest";
+import StrengthTest from "./StrengthTest";
 import Body from "./Body";
 import Today from "./Today";
 import Program from "./Program";
@@ -110,21 +112,16 @@ export default async function Page() {
       })
     : null;
   const tests = isoTests(state.history.voltra, state.testLifts);
+  const testDue = plan ? testStatus(state.testLifts, tests, testSchedule(plan.weeks), state.today) : null;
   const reviews =
     plan && state.plan
       ? reviewWeeks(state.plan, plan.weeks, { today: state.today, weighIns: state.weighIns, tape: state.tape, tests })
       : [];
-  // Test days: the first week of every block, and the plan's last week. A week already
-  // tested is done.
-  const nextTest = plan
-    ? (plan.weeks.find(
-        (w, i) =>
-          (w.blockWeek === 1 || i === plan.weeks.length - 1) &&
-          w.to >= state.today &&
-          !tests.some((t) => t.date >= w.from && t.date <= w.to)
-      )?.from ?? null)
-    : null;
   const trip = activeTrip(state.trips, state.today);
+  const restToday =
+    state.briefData?.day_type === "rest" ||
+    state.restDays.includes(state.today) ||
+    trip?.days.find((x) => x.date === state.today)?.day === "rest";
   const activeInjuries = state.injuries.filter((i) => i.status === "active").map((i) => i.title);
 
   const within = (date: string, days: number) =>
@@ -206,7 +203,37 @@ export default async function Page() {
           {
             id: "today",
             label: "Today's pumps",
-            content: todayTab,
+            content: (
+              <>
+                {testDue?.due.length ? (
+                  <a className="card testdue" href="#progress:strength-test">
+                    <span className="eyebrow" style={{ margin: 0 }}>
+                      Strength test due
+                    </span>
+                    <span className="testdue-body">
+                      {restToday ? (
+                        <b>Rest day: the strength test is today&apos;s only work.</b>
+                      ) : (
+                        <b>Do it alongside today&apos;s workout.</b>
+                      )}{" "}
+                      {testDue.due.map((l) => l.name).join(", ")}, about {4 * testDue.due.length} min
+                      {testDue.due.length > 1 ? ". Do them all or just one or two; each clears on its own." : "."}
+                    </span>
+                    <span className="testdue-go">Open the strength test →</span>
+                  </a>
+                ) : null}
+                {/* On a rest day the test is the only work: the workout folds away, still
+                    there for a day he decides to train after all. */}
+                {testDue?.due.length && restToday ? (
+                  <details className="card restworkout">
+                    <summary>Train anyway: today&apos;s workout</summary>
+                    {todayTab}
+                  </details>
+                ) : (
+                  todayTab
+                )}
+              </>
+            ),
           },
           {
             id: "last",
@@ -232,11 +259,12 @@ export default async function Page() {
                   <Review
                     week={reviewedWeek(reviews, state.today)}
                     all={reviews}
-                    tests={tests}
-                    nextTest={nextTest && nextTest < state.today ? state.today : nextTest}
                     firstSunday={plan.weeks[0].to}
                     today={state.today}
                   />
+                )}
+                {testDue && state.testLifts.length > 0 && (
+                  <StrengthTest lifts={state.testLifts} tests={tests} status={testDue} today={state.today} />
                 )}
                 <Program
                   hasPlan={!!plan}

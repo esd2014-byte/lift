@@ -430,7 +430,8 @@ test("page data: every program day, with loads from history", async () => {
   // keeps blocks from the top until there are two lifts; Traveling swaps to the hotel gym
   // with no loads.
   const push = day.programDays.A.variants;
-  assert.deepEqual(Object.keys(push), ["full", "beast", "minimum", "travel", "shorter", "harder"]);
+  // No Shorter: Quick is only one set under the pick, so there's nothing between them.
+  assert.deepEqual(Object.keys(push), ["full", "beast", "minimum", "travel", "harder"]);
   assert.equal(push.beast.rows[0].reps, "5 × 6-10");
   assert.match(push.beast.rows.at(-1)!.note ?? "", /finisher from Day C/);
   assert.deepEqual(
