@@ -14,6 +14,8 @@ export type AnchorProgress = {
   delta: string | null;
   since: string | null;
   trend: "up" | "down" | "flat" | "none";
+  /** Estimated 1RM over time, lb: the best set of each day it was trained. */
+  series: Array<{ date: string; value: number }>;
 };
 
 export type DayState = "done" | "rest" | "miss" | "today" | "future";
@@ -201,7 +203,10 @@ export function computeMetrics(sessions: DigestSession[], today: string, restDay
 
   const anchors: AnchorProgress[] = ANCHORS.map((a, i) => {
     const hits = hitsByAnchor[i];
-    const base = { id: a.id, name: a.name };
+    const byDay = new Map<string, number>();
+    for (const h of hits) byDay.set(h.date, Math.max(byDay.get(h.date) ?? 0, Math.round(e1rm(h.lb, h.reps, h.rpe))));
+    const series = [...byDay].map(([date, value]) => ({ date, value }));
+    const base = { id: a.id, name: a.name, series };
     if (!hits.length) return { ...base, current: null, delta: null, since: null, trend: "none" };
 
     const first = hits[0];

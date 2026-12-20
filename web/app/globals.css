@@ -23,6 +23,7 @@
   --accent-soft: #fdf1e6;
   --ok: #1d7a4f;
   --ok-soft: #e8f5ee;
+  --start-ink: #ffffff;
   --due: #8a6209;
   --due-soft: #fcf4e0;
   --bad: #a32b33;
@@ -45,6 +46,7 @@
     --accent-soft: #2a1d10;
     --ok: #5ec48c;
     --ok-soft: #12271c;
+    --start-ink: #0b1a12;
     --due: #e2b154;
     --due-soft: #2a2213;
     --bad: #e8767c;
@@ -67,6 +69,7 @@
   --accent-soft: #2a1d10;
   --ok: #5ec48c;
   --ok-soft: #12271c;
+  --start-ink: #0b1a12;
   --due: #e2b154;
   --due-soft: #2a2213;
   --bad: #e8767c;
@@ -1113,6 +1116,18 @@ button.btn.big {
   font-size: 1.05rem;
   border-radius: 12px;
 }
+/* Start is green, End is orange, the confirming second tap is red: a running
+   workout's button has to be findable at a glance, mid-set. */
+button.btn.startbtn {
+  background: var(--ok);
+  border-color: var(--ok);
+  color: var(--start-ink);
+}
+button.btn.endbtn {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
 button.btn.danger {
   background: var(--bad);
   border-color: var(--bad);
@@ -2000,4 +2015,52 @@ a.card.testdue {
 details.restworkout > summary {
   cursor: pointer;
   font-weight: 600;
+}
+
+/* Line charts: one lift over time (app/LineChart.tsx). Thin line, recessive axis,
+   text in text inks; the line carries the accent. */
+.linechart {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 6px;
+  overflow: visible;
+}
+.lc-base {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.lc-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.lc-dot {
+  fill: var(--accent);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.lc-hit {
+  fill: transparent;
+}
+.lc-hit:hover {
+  fill: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+.lc-val {
+  font-size: 11px;
+  fill: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.lc-last {
+  font-weight: 700;
+  fill: var(--ink);
+}
+.lc-date {
+  font-size: 10px;
+  fill: var(--muted);
+}
+.lift-chart {
+  grid-column: 1 / -1;
 }

@@ -83,6 +83,19 @@ sends him to a different day.
 Use the exact routine title as it appears in Hevy. `scripts/sync_program_to_hevy.py`
 writes them as `Day A — Push`, `Day F — Prehab + Core + Conditioning (short)`, etc.
 
+### `warmup` — the day's warm-up drills
+
+Optional, per variant, or once at the top level for the whole day (a variant's own
+list wins). Drill ids from `web/lib/warmups.ts`. Left out, the app picks by rule.
+
+### What reaches Hevy
+
+Lift writes the chosen variant into the day's own Day routine in Hevy when a workout
+is started (warm-up, ramp-up sets, targets), and again each morning with the coach's
+pick (`/api/cron/hevy-notes`, 11:30 UTC). Every other Day routine's notes become the
+first three bullets of the brief's `## Today` section, so keep those a short,
+current read on progress.
+
 ## `alternates`: the other full days
 
 Optional. The coach's version of every **full** program day other than today's

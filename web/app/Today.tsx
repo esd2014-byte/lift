@@ -396,7 +396,7 @@ export default function Today({
                 <span className="num timer-value">{startedAt ? clock(now - Date.parse(startedAt)) : "0:00"}</span>
               </div>
               <button
-                className={`btn block big ${phase === "confirm-end" ? "danger" : "quiet"}`}
+                className={`btn block big ${phase === "confirm-end" ? "danger" : "endbtn"}`}
                 onClick={endWorkout}
                 disabled={phase === "ending"}
               >

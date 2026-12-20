@@ -81,7 +81,7 @@ export default function Review({
 
         {isSunday && (
           <p className="hint" style={{ marginTop: 8 }}>
-            Sunday: weigh in and tape before breakfast (Body, below), then this card scores the week.
+            Sunday: weigh in and tape before breakfast (<a href="#injury">Body</a> tab), then this card scores the week.
           </p>
         )}
 
@@ -118,7 +118,7 @@ export default function Review({
         )}
 
         <p className="hint" style={{ marginTop: 10 }}>
-          Strength test results and setup: <a href="#progress:strength-test">Strength test</a>, below.
+          Strength test results and setup: <a href="#progress:strength-test">Strength test</a>, above.
         </p>
       </div>
     </section>

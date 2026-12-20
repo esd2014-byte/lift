@@ -145,7 +145,7 @@ export default function Body({ state }: { state: DayState }) {
   return (
     <section>
       <div className="head">
-        <h2>Body</h2>
+        <h2>Measurements</h2>
         {bw.rolling7 !== null && (
           <span className="meta">
             7-day avg <span className="num">{bw.rolling7}</span> lb · {bw.days} of 7 days
@@ -218,7 +218,7 @@ export default function Body({ state }: { state: DayState }) {
         {/* measurements */}
         <div className="card">
           <p className="eyebrow" style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-            Measurements <span className={`pill ${measDue.kind}`}>{measDue.text}</span>
+            Tape <span className={`pill ${measDue.kind}`}>{measDue.text}</span>
           </p>
           {measState === "done" ? (
             <p className="sub" style={{ margin: 0 }}>
