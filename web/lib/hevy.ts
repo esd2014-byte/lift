@@ -105,7 +105,7 @@ async function send(method: "POST" | "PUT", path: string, body: unknown) {
 }
 
 export type RoutineSet = {
-  type: "normal" | "warmup";
+  type: "normal" | "warmup" | "failure" | "dropset";
   weight_kg: number | null;
   reps: number | null;
   duration_seconds?: number | null;
@@ -122,7 +122,16 @@ export type RoutineExercise = {
 export type Routine = {
   id: string;
   title: string;
-  exercises: Array<RoutineExercise & { title: string }>;
+  notes?: string | null;
+  exercises: Array<
+    Omit<RoutineExercise, "sets" | "superset_id"> & {
+      title: string;
+      /** GET spells it supersets_id; POST and PUT take superset_id. */
+      supersets_id?: number | null;
+      superset_id?: number | null;
+      sets: Array<RoutineSet & { distance_meters?: number | null; rep_range?: { start: number; end: number } | null }>;
+    }
+  >;
 };
 
 export type ExerciseTemplate = {

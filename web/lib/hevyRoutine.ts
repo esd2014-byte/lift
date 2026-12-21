@@ -13,15 +13,19 @@ import {
 import { parseReps, libraryIds, lookupId } from "./voltraSession";
 import { dayTitle, hevyTitle, isVoltraRow, voltraTitle, variantName } from "./session";
 import { rampRows, rampSets, warmupsFor, type WarmupItem } from "./warmups";
+import { dayLetter } from "./recent";
+import { assessmentFor, findDayRoutine } from "./hevyNotes";
 import type { BriefData, Row } from "./types";
 
 /**
  * Today's Hevy routine: the variant you actually chose, with today's target weights.
  *
  * Hevy has no public link that opens a specific routine in the app, so "open the
- * right workout" becomes "make the right workout the obvious one": a single routine
- * titled "Today: …", rewritten every time a workout is started. The program's
- * per-day routines stay as they are.
+ * right workout" becomes "make the routine you'd open anyway the right one": the
+ * day's own routine ("Day E — Upper Hypertrophy") is rewritten every time a workout
+ * is started, warm-up, ramp-up sets and targets included. Only a day with no routine
+ * of its own (a travel day, an off-program pick) falls back to one routine titled
+ * "Today: …".
  *
  * Voltra rows are left out on purpose. They're logged on the device, which records
  * force and velocity per rep; the routine's notes point there instead.
@@ -234,23 +238,29 @@ export type HevyPushResult = {
 export async function pushHevyRoutine(
   brief: BriefData,
   variantKey: string,
-  dayNames: Record<string, string>
+  dayNames: Record<string, string>,
+  /** The routine notes' progress line; read from the day's brief when left out. */
+  assessment?: string
 ): Promise<HevyPushResult> {
   try {
     const variant = brief.variants?.[variantKey];
     if (!variant) return { ok: false, error: `no variant ${variantKey}` };
 
-    const [libRaw, mappingRaw, stateRaw, templatesRaw, routines] = await Promise.all([
+    const [libRaw, mappingRaw, stateRaw, templatesRaw, routines, briefMd] = await Promise.all([
       readFile("library/exercises.yaml"),
       readFile("scripts/hevy_mapping.yaml"),
       readFile(STATE_PATH),
       readFile(TEMPLATES_PATH),
       listRoutines(),
+      assessment === undefined ? readFile(`logs/briefs/${brief.date}.md`) : Promise.resolve(null),
     ]);
 
     const day = dayTitle(brief, variant, dayNames);
-    const title = hevyTitle(day, variantKey, variant);
     const state = stateRaw ? (JSON.parse(stateRaw) as { id?: string }) : {};
+    // The routine you'd open in Hevy anyway. Beast mode can promote to another day,
+    // and dayTitle already names that one.
+    const dayRoutine = findDayRoutine(routines, dayLetter(day));
+    const title = dayRoutine ? dayRoutine.title : hevyTitle(day, variantKey, variant);
 
     // Template ids come from the routines already in the account (the program's
     // per-day routines use most exercises the program calls for), then from the cache
@@ -324,6 +334,7 @@ export async function pushHevyRoutine(
     if (!exercises.length) return { ok: true, action: "none", exercises: 0, skipped };
 
     const notes = [
+      assessment ?? assessmentFor(briefMd, brief.date),
       `${variantName(variantKey)} · ${variant.duration} · written by Lift`,
       voltra
         ? `${voltra} cable exercise${voltra === 1 ? " is" : "s are"} on the Voltra: Beyond+ session "${voltraTitle(brief.date)}". Full running order is in Lift.`
@@ -334,6 +345,10 @@ export async function pushHevyRoutine(
     const routine = { title, notes, exercises };
 
     let action: "created" | "updated" = "updated";
+    if (dayRoutine) {
+      await updateRoutine(dayRoutine.id, routine);
+      return { ok: true, title, action, exercises: exercises.length, skipped };
+    }
     let id = state.id;
     if (id && routines.some((r) => r.id === id)) {
       await updateRoutine(id, routine);

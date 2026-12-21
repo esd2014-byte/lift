@@ -254,6 +254,10 @@ export default async function Page() {
             label: "Progress",
             content: (
               <>
+                <Strength m={metrics} />
+                {testDue && state.testLifts.length > 0 && (
+                  <StrengthTest lifts={state.testLifts} tests={tests} status={testDue} today={state.today} />
+                )}
                 {plan && <Plan v={plan} today={state.today} />}
                 {plan && state.plan?.review && (
                   <Review
@@ -262,9 +266,6 @@ export default async function Page() {
                     firstSunday={plan.weeks[0].to}
                     today={state.today}
                   />
-                )}
-                {testDue && state.testLifts.length > 0 && (
-                  <StrengthTest lifts={state.testLifts} tests={tests} status={testDue} today={state.today} />
                 )}
                 <Program
                   hasPlan={!!plan}
@@ -278,8 +279,6 @@ export default async function Page() {
                   today={state.today}
                 />
                 <Goal goals={state.goals} bodyweight={state.bodyweight} today={state.today} />
-                <Strength m={metrics} />
-                <Body state={state} />
               </>
             ),
           },
@@ -298,9 +297,15 @@ export default async function Page() {
             ),
           },
           {
+            // The id stays "injury" so old links still land here.
             id: "injury",
-            label: "Injuries",
-            content: <Injuries initial={state.injuries} today={state.today} />,
+            label: "Body",
+            content: (
+              <>
+                <Body state={state} />
+                <Injuries initial={state.injuries} today={state.today} />
+              </>
+            ),
           },
         ]}
       />

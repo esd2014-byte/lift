@@ -7,6 +7,10 @@
     {
       "path": "/api/cron/voltra-sync",
       "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/cron/hevy-notes",
+      "schedule": "30 11 * * *"
     }
   ]
 }

@@ -1,4 +1,5 @@
 import type { Metrics } from "@/lib/metrics";
+import LineChart from "./LineChart";
 
 const shortDate = (iso: string) =>
   new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
@@ -21,7 +22,10 @@ export default function Strength({ m }: { m: Metrics }) {
             {m.indexNote}
           </span>
         </div>
-        <div className="lifts" style={{ marginTop: 12 }}>
+        <p className="hint" style={{ marginTop: 8 }}>
+          Each line is the lift&apos;s estimated 1-rep max, from the best set of each day.
+        </p>
+        <div className="lifts" style={{ marginTop: 4 }}>
           {m.anchors.map((a) => (
             <div className="lift" key={a.id}>
               <span className="name">{a.name}</span>
@@ -35,6 +39,11 @@ export default function Strength({ m }: { m: Metrics }) {
                 {a.trend === "up" ? "▲ " : a.trend === "down" ? "▼ " : ""}
                 {a.delta ?? "—"}
               </span>
+              {a.series.length > 1 && (
+                <div className="lift-chart">
+                  <LineChart points={a.series} label={`${a.name} estimated 1-rep max`} />
+                </div>
+              )}
             </div>
           ))}
         </div>

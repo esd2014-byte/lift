@@ -37,7 +37,15 @@ function row(v: unknown): Row | null {
   };
 }
 
-function variant(v: unknown, problems: string[], key: string): Variant | null {
+/** A list of warm-up drill names, as the brief writes them. */
+function drills(raw: unknown): string[] {
+  return (Array.isArray(raw) ? raw : [])
+    .slice(0, 6)
+    .map((n) => str(n, 80))
+    .filter((n): n is string => Boolean(n));
+}
+
+function variant(v: unknown, problems: string[], key: string, dayWarmup: string[] = []): Variant | null {
   if (!v || typeof v !== "object") return null;
   const x = v as Record<string, unknown>;
   const rowsIn = Array.isArray(x.rows) ? x.rows.slice(0, 30) : [];
@@ -54,21 +62,23 @@ function variant(v: unknown, problems: string[], key: string): Variant | null {
       note && (note.kind === "accent" || note.kind === "warn") && str(note.text, 600)
         ? { kind: note.kind, text: str(note.text, 600)! }
         : null,
-    ...((w) => (w.length ? { warmup: w } : {}))(
-      (Array.isArray(x.warmup) ? x.warmup : [])
-        .slice(0, 6)
-        .map((n) => str(n, 80))
-        .filter((n): n is string => Boolean(n))
-    ),
+    // The variant's own drills, else the day's: the coach sometimes writes one
+    // warm-up for the whole day, at the top of the brief.
+    ...((w) => (w.length ? { warmup: w } : {}))(drills(x.warmup).length ? drills(x.warmup) : dayWarmup),
     rows,
   };
 }
 
-function variantsOf(vIn: Record<string, unknown>, problems: string[], prefix = ""): Record<string, Variant> {
+function variantsOf(
+  vIn: Record<string, unknown>,
+  problems: string[],
+  prefix = "",
+  dayWarmup: string[] = []
+): Record<string, Variant> {
   const variants: Record<string, Variant> = {};
   for (const k of VARIANT_ORDER) {
     if (!(k in vIn)) continue;
-    const v = variant(vIn[k], problems, prefix + k);
+    const v = variant(vIn[k], problems, prefix + k, dayWarmup);
     if (v) variants[k] = v;
     else problems.push(`${prefix}${k}: unusable, dropped`);
   }
@@ -84,7 +94,7 @@ function alternates(raw: unknown, problems: string[]): Record<string, Alternate>
     if (!/^[A-Z]$/.test(id) || !a || typeof a !== "object") continue;
     const x = a as Record<string, unknown>;
     const vIn = (x.variants && typeof x.variants === "object" ? x.variants : {}) as Record<string, unknown>;
-    const variants = variantsOf(vIn, problems, `Day ${id} `);
+    const variants = variantsOf(vIn, problems, `Day ${id} `, drills(x.warmup));
     if (!Object.keys(variants).length) {
       problems.push(`Day ${id}: no usable variants, dropped`);
       continue;
@@ -112,7 +122,7 @@ export function checkBrief(raw: unknown): { brief: BriefData | null; problems: s
   if (!day) problems.push("missing or malformed day");
 
   const vIn = (b.variants && typeof b.variants === "object" ? b.variants : {}) as Record<string, unknown>;
-  const variants = variantsOf(vIn, problems);
+  const variants = variantsOf(vIn, problems, "", drills(b.warmup));
   if (!Object.keys(variants).length) problems.push("no usable variants");
   if (!date || !day || !Object.keys(variants).length) return { brief: null, problems };
 

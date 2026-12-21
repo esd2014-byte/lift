@@ -1,4 +1,5 @@
 import type { IsoTest, TestLift, TestStatus } from "@/lib/strengthTest";
+import LineChart from "./LineChart";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const md = (iso: string) => {
@@ -98,6 +99,7 @@ export default function StrengthTest({
                 </div>
                 {l.position && <p className="hint">{l.position}</p>}
                 {l.note && <p className="hint">{l.note}</p>}
+                <LineChart points={h.map((t) => ({ date: t.date, value: t.peak }))} label={`${l.name} peak force`} />
                 {h.length > 0 && (
                   <p className="hint num">
                     {h.map((t) => `${md(t.date)} ${t.peak}`).join(" · ")}
