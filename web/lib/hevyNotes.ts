@@ -1,14 +1,7 @@
-import { publicMessage } from "./errors";
-import { listRoutines, updateRoutine, type Routine, type RoutineExercise } from "./hevy";
-
 /**
- * The notes on the program's Hevy routines ("Day A — Push" … "Day E — …").
- *
- * They used to carry whatever the program generator wrote months ago: old targets,
- * old cues, internal ids. Now every morning, once the brief is in, each Day routine's
- * notes become one short progress read from that brief, and the per-exercise notes
- * are cleared. The routine for the day you train gets its exercise notes back when
- * Lift writes the workout (lib/hevyRoutine.ts): today's targets, which are current.
+ * Helpers for the Hevy routines' notes and titles. Every routine Lift writes leads
+ * its notes with one short progress read from the morning brief, in place of the
+ * months-old notes the program generator left (lib/hevyRoutine.ts, lib/hevyMorning.ts).
  */
 
 /** "Day E — Upper Hypertrophy" is a program routine; "Today: Day E — …" is not. */
@@ -55,57 +48,4 @@ export function assessmentFor(markdown: string | null | undefined, date: string)
   let text = `Progress as of ${shortDate(date)}: ${bullets.join(" ")}`;
   if (text.length > MAX_CHARS) text = text.slice(0, MAX_CHARS - 1).replace(/\s+\S*$/, "") + "…";
   return text;
-}
-
-/** A routine as read, ready to write back with new notes and no exercise notes. */
-export function withFreshNotes(r: Routine, notes: string) {
-  return {
-    title: r.title,
-    notes,
-    exercises: (r.exercises ?? []).map((e): RoutineExercise => ({
-      exercise_template_id: e.exercise_template_id,
-      superset_id: e.superset_id ?? e.supersets_id ?? null,
-      rest_seconds: e.rest_seconds ?? null,
-      notes: "",
-      sets: (e.sets ?? []).map((s) => ({
-        type: s.type,
-        weight_kg: s.weight_kg ?? null,
-        reps: s.reps ?? null,
-        ...(s.duration_seconds != null ? { duration_seconds: s.duration_seconds } : {}),
-        ...(s.distance_meters != null ? { distance_meters: s.distance_meters } : {}),
-        ...(s.rep_range ? { rep_range: s.rep_range } : {}),
-      })),
-    })),
-  };
-}
-
-export type NotesResult = { ok: boolean; updated: number; skipped?: string; error?: string };
-
-/**
- * Rewrite the notes on every Day routine except today's (day letter `except`),
- * which Lift writes in full. Does nothing without a progress read, so a missing brief
- * leaves the routines as they are.
- */
-export async function refreshDayNotes(assessment: string, except?: string | null): Promise<NotesResult> {
-  if (!assessment) return { ok: true, updated: 0, skipped: "no brief today" };
-  try {
-    const routines = await listRoutines();
-    let updated = 0;
-    const failed: string[] = [];
-    for (const r of routines) {
-      if (!isDayRoutine(r.title) || (except && findDayRoutine([r], except))) continue;
-      try {
-        await updateRoutine(r.id, withFreshNotes(r, assessment));
-        updated++;
-      } catch (err) {
-        // One routine Hevy won't take never stops the rest.
-        console.error(`hevy notes: ${r.title}`, err);
-        failed.push(r.title);
-      }
-    }
-    return failed.length ? { ok: false, updated, error: `Hevy refused: ${failed.join(", ")}` } : { ok: true, updated };
-  } catch (err) {
-    console.error("hevy notes refresh failed", err);
-    return { ok: false, updated: 0, error: publicMessage(err) };
-  }
 }

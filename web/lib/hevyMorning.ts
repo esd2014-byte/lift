@@ -1,48 +1,74 @@
 import { checkBrief } from "./briefCheck";
 import { todayISO } from "./date";
-import { assessmentFor, refreshDayNotes, type NotesResult } from "./hevyNotes";
-import { pushHevyRoutine, type HevyPushResult } from "./hevyRoutine";
+import { missingStations, readEquipment } from "./gym";
+import { assessmentFor } from "./hevyNotes";
+import { pushDayRoutines, pushHevyRoutine, type HevyPushResult } from "./hevyRoutine";
 import { withGuessedLoads } from "./loadGuess";
 import { parseDayNames } from "./program";
-import { dayLetter } from "./recent";
-import { dayTitle } from "./session";
+import { programBriefs } from "./programDay";
 import { readFile } from "./store";
+import { activeTrip, parseTrips } from "./trips";
+import type { BriefData } from "./types";
 
 /**
- * After the morning brief lands: today's Day routine in Hevy gets the coach's pick
- * (warm-up, ramp-up sets, targets), and every other Day routine gets a short
- * progress read in place of its old notes. Pressing Start in Lift rewrites today's
- * routine again with the step you chose; once you have, this leaves it alone.
+ * After the morning brief lands, Hevy gets:
+ *   - "Today: …": the coach's pick for today, the one routine to open. Pressing Start
+ *     in Lift rewrites it with the step you chose; once you have, this leaves it alone.
+ *   - "Day A — Push" … "Day F — …": each day's coach's pick, as a base workout to
+ *     fall back on, with a short progress read as its notes.
  */
-export async function morningHevy(): Promise<{ ok: boolean; routine?: HevyPushResult; notes: NotesResult }> {
+export async function morningHevy(): Promise<{ ok: boolean; today?: HevyPushResult; days: HevyPushResult[] }> {
   const today = todayISO();
-  const [jsonRaw, md, programRaw, variantsRaw] = await Promise.all([
+  const [jsonRaw, md, programRaw, libraryRaw, travelRaw, equipmentRaw, tripsRaw, variantsRaw] = await Promise.all([
     readFile(`logs/briefs/${today}.json`),
     readFile(`logs/briefs/${today}.md`),
     readFile("program/current.yaml"),
+    readFile("library/exercises.yaml"),
+    readFile("program/travel.yaml"),
+    readFile("gym/equipment.yaml"),
+    readFile("logs/trips.json"),
     readFile("logs/variants.json"),
   ]);
   const assessment = assessmentFor(md, today);
   const checked = jsonRaw ? checkBrief(JSON.parse(jsonRaw)).brief : null;
   const dayNames = parseDayNames(programRaw);
 
-  let started: { day?: string } | undefined;
+  let started = false;
   try {
     const list = JSON.parse(variantsRaw ?? "[]");
-    if (Array.isArray(list)) started = list.find((v) => v?.date === today);
+    started = Array.isArray(list) && list.some((v) => v?.date === today);
   } catch {
     // An unreadable log only means we can't tell; writing the coach's pick is safe.
   }
 
-  let routine: HevyPushResult | undefined;
-  let letter: string | null = null;
-  if (started) {
-    letter = dayLetter(started.day);
-  } else if (checked?.variants.full && /^[A-Z]$/.test(checked.day)) {
-    const brief = await withGuessedLoads(checked);
-    letter = dayLetter(dayTitle(brief, brief.variants.full, dayNames));
-    routine = await pushHevyRoutine(brief, "full", dayNames, assessment);
+  let todayResult: HevyPushResult | undefined;
+  if (!started && checked?.variants.full) {
+    todayResult = await pushHevyRoutine(await withGuessedLoads(checked), "full", dayNames, assessment);
   }
-  const notes = await refreshDayNotes(assessment, letter);
-  return { ok: notes.ok && (routine?.ok ?? true), routine, notes };
+
+  // The base workouts: home gym, never the hotel. Today's day is the coach's brief
+  // itself unless a trip shaped it; the others are his alternates or the program.
+  const plans = programBriefs(programRaw, libraryRaw, today, {
+    brief: checked,
+    travelRaw,
+    unavailable: missingStations(readEquipment(equipmentRaw)),
+  });
+  if (checked && /^[A-Z]$/.test(checked.day) && !activeTrip(parseTrips(tripsRaw), today)) {
+    plans[checked.day] = checked;
+  }
+  const days: Array<{ letter: string; name: string; brief: BriefData }> = [];
+  for (const letter of Object.keys(plans).sort()) {
+    const plan = plans[letter];
+    days.push({
+      letter,
+      name: dayNames[letter] ?? plan.day_name,
+      brief: await withGuessedLoads(plan, { anyRow: plan.source === "program" }),
+    });
+  }
+  const dayResults = await pushDayRoutines(days, assessment);
+  return {
+    ok: (todayResult?.ok ?? true) && dayResults.every((r) => r.ok),
+    today: todayResult,
+    days: dayResults,
+  };
 }

@@ -90,11 +90,15 @@ list wins). Drill ids from `web/lib/warmups.ts`. Left out, the app picks by rule
 
 ### What reaches Hevy
 
-Lift writes the chosen variant into the day's own Day routine in Hevy when a workout
-is started (warm-up, ramp-up sets, targets), and again each morning with the coach's
-pick (`/api/cron/hevy-notes`, 11:30 UTC). Every other Day routine's notes become the
-first three bullets of the brief's `## Today` section, so keep those a short,
-current read on progress.
+- **"Today: Day X — …"**: the one routine to open. Written each morning with the
+  coach's pick (`/api/cron/hevy-notes`, 11:30 UTC, and on manual refresh) and again when
+  a workout is started in Lift, with the step chosen.
+- **"Day A — Push" … "Day F — …"**: each day's coach's pick as a base workout, rewritten
+  each morning: today's brief for today's day, `alternates` for the others, the program
+  by rule where the coach wrote none.
+
+Every routine's notes lead with the first three bullets of the brief's `## Today`
+section, so keep those a short, current read on progress.
 
 ## `alternates`: the other full days
 
