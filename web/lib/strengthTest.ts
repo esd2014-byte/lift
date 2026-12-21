@@ -79,9 +79,14 @@ export function isoTests(voltra: VoltraSession[], lifts: TestLift[]): IsoTest[] 
         continue;
       }
       const id = s.action_ids?.[0];
+      // By the Voltra's exercise number first. A name match is only a fallback for a
+      // result with no number, or a lift with none on file: "Row" is in "One Arm
+      // Seated Cable Row", which is a different test.
       const lift =
         lifts.find((l) => l.actionId != null && l.actionId === id) ??
-        lifts.find((l) => s.actions.some((a) => new RegExp(`\\b${l.name}\\b`, "i").test(a)));
+        lifts.find(
+          (l) => (id == null || l.actionId == null) && s.actions.some((a) => new RegExp(`\\b${l.name}\\b`, "i").test(a))
+        );
       const other = s.actions[0] ?? "Isometric test";
       add(lift ? { date, lift: lift.id, name: lift.name, peak } : { date, lift: `action:${other}`, name: other, peak });
     }
