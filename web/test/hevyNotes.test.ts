@@ -6,9 +6,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assessmentFor, findDayRoutine, isDayRoutine, withFreshNotes } from "@/lib/hevyNotes";
+import { assessmentFor, findDayRoutine, isDayRoutine } from "@/lib/hevyNotes";
 import { checkBrief } from "@/lib/briefCheck";
-import type { Routine } from "@/lib/hevy";
 
 const BRIEF_MD = `# Sunday
 
@@ -39,30 +38,6 @@ test("Day routines are the program's, not the Today one", () => {
   assert.equal(findDayRoutine(rs, "E")?.title, "Day E — Upper");
   assert.equal(findDayRoutine(rs, "C"), undefined);
   assert.equal(findDayRoutine(rs, null), undefined);
-});
-
-test("fresh notes keep the sets and drop the old exercise notes", () => {
-  const r: Routine = {
-    id: "r1",
-    title: "Day E — Upper",
-    notes: "old program notes",
-    exercises: [
-      {
-        title: "Cat / Cow",
-        exercise_template_id: "t1",
-        supersets_id: 0,
-        rest_seconds: 60,
-        notes: "[nuobell] stale cue",
-        sets: [{ type: "warmup", weight_kg: null, reps: 8, rep_range: null }],
-      },
-    ],
-  };
-  const out = withFreshNotes(r, "Progress as of Dec 20: fine.");
-  assert.equal(out.title, "Day E — Upper");
-  assert.equal(out.notes, "Progress as of Dec 20: fine.");
-  assert.equal(out.exercises[0].notes, "");
-  assert.equal(out.exercises[0].superset_id, 0, "GET's supersets_id becomes PUT's superset_id");
-  assert.deepEqual(out.exercises[0].sets, [{ type: "warmup", weight_kg: null, reps: 8 }]);
 });
 
 test("a warm-up written for the whole day reaches every variant", () => {

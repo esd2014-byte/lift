@@ -8,12 +8,12 @@ import {
   listRoutines,
   updateRoutine,
   type ExerciseTemplate,
+  type Routine,
   type RoutineExercise,
 } from "./hevy";
 import { parseReps, libraryIds, lookupId } from "./voltraSession";
 import { dayTitle, hevyTitle, isVoltraRow, voltraTitle, variantName } from "./session";
 import { rampRows, rampSets, warmupsFor, type WarmupItem } from "./warmups";
-import { dayLetter } from "./recent";
 import { assessmentFor, findDayRoutine } from "./hevyNotes";
 import type { BriefData, Row } from "./types";
 
@@ -21,11 +21,10 @@ import type { BriefData, Row } from "./types";
  * Today's Hevy routine: the variant you actually chose, with today's target weights.
  *
  * Hevy has no public link that opens a specific routine in the app, so "open the
- * right workout" becomes "make the routine you'd open anyway the right one": the
- * day's own routine ("Day E — Upper Hypertrophy") is rewritten every time a workout
- * is started, warm-up, ramp-up sets and targets included. Only a day with no routine
- * of its own (a travel day, an off-program pick) falls back to one routine titled
- * "Today: …".
+ * right workout" becomes "make the right workout the obvious one": one routine
+ * titled "Today: …", rewritten when a workout is started and each morning. The
+ * program's day routines ("Day A — Push" …) are kept as base workouts, each the
+ * coach's pick for that day, rewritten each morning (lib/hevyMorning.ts).
  *
  * Voltra rows are left out on purpose. They're logged on the device, which records
  * force and velocity per rep; the routine's notes point there instead.
@@ -235,6 +234,136 @@ export type HevyPushResult = {
   error?: string;
 };
 
+/** What every push needs: the account's routines and the exercise template ids. */
+type HevyContext = {
+  routines: Routine[];
+  state: { id?: string };
+  templateIds: Map<string, string>;
+  /** Template ids found this run, saved to the cache once at the end. */
+  found: Record<string, string>;
+  templatesRaw: string | null;
+  mappingRaw: string | null;
+  ids: Map<string, string>;
+  titles: Map<string, string>;
+};
+
+async function loadContext(): Promise<HevyContext> {
+  const [libRaw, mappingRaw, stateRaw, templatesRaw, routines] = await Promise.all([
+    readFile("library/exercises.yaml"),
+    readFile("scripts/hevy_mapping.yaml"),
+    readFile(STATE_PATH),
+    readFile(TEMPLATES_PATH),
+    listRoutines(),
+  ]);
+  // Template ids come from the routines already in the account, then from the cache
+  // of ones found before, and only then from the catalogue.
+  const templateIds = new Map<string, string>(Object.entries(cachedTemplates(templatesRaw)));
+  for (const r of routines) {
+    for (const e of r.exercises ?? []) {
+      if (e.title && e.exercise_template_id) templateIds.set(e.title.toLowerCase(), e.exercise_template_id);
+    }
+  }
+  return {
+    routines,
+    state: stateRaw ? (JSON.parse(stateRaw) as { id?: string }) : {},
+    templateIds,
+    found: {},
+    templatesRaw,
+    mappingRaw,
+    ids: libraryIds(libRaw),
+    titles: hevyTitles(mappingRaw),
+  };
+}
+
+async function saveFoundTemplates(ctx: HevyContext) {
+  const n = Object.keys(ctx.found).length;
+  if (!n) return;
+  await writeFile(
+    TEMPLATES_PATH,
+    JSON.stringify({ ...cachedTemplates(ctx.templatesRaw), ...ctx.found }, null, 2) + "\n",
+    `Hevy: remember ${n} exercise template id(s)`
+  );
+}
+
+/** One variant as a Hevy routine body: warm-up drills, ramp-up sets, targets. */
+async function routineFor(
+  ctx: HevyContext,
+  brief: BriefData,
+  variantKey: string,
+  title: string,
+  head: string[],
+  /** The Beyond+ session the cable lifts are in, when there is one today. */
+  voltraSession?: string
+): Promise<{ routine: { title: string; notes: string; exercises: RoutineExercise[] }; skipped: string[] } | null> {
+  const variant = brief.variants?.[variantKey];
+  if (!variant) return null;
+
+  // Lifts no routine uses yet: find (or create) them once, and remember the ids.
+  const drills = warmupsFor(variant);
+  const drillSpecs = drills.flatMap(({ drill }) =>
+    drill
+      ? [
+          {
+            title: drill.hevy.title,
+            muscle_group: drill.hevy.muscle_group,
+            equipment_category: drill.hevy.equipment_category,
+            exercise_type: drill.hevy.exercise_type,
+          },
+        ]
+      : []
+  );
+  const needed = [
+    ...drillSpecs.map((d) => d.title),
+    ...variant.rows
+      .filter((r) => !isVoltraRow(r))
+      .map((r) => ctx.titles.get(lookupId(ctx.ids, r.name) ?? ""))
+      .filter((t): t is string => Boolean(t)),
+  ];
+  try {
+    const found = await resolveMissingTemplates(
+      needed,
+      ctx.templateIds,
+      ctx.mappingRaw,
+      {
+        list: () => listExerciseTemplates(),
+        create: (spec) => createExerciseTemplate(spec),
+      },
+      drillSpecs
+    );
+    for (const [t, id] of Object.entries(found)) {
+      ctx.templateIds.set(t, id);
+      ctx.found[t] = id;
+    }
+  } catch (err) {
+    // A missing lift is skipped and reported, as before; it never blocks the push.
+    console.warn("hevy template lookup failed", err);
+  }
+
+  const { exercises, skipped, voltra } = buildExercises({
+    rows: variant.rows,
+    libraryIds: ctx.ids,
+    hevyTitles: ctx.titles,
+    templateIds: ctx.templateIds,
+    warmup: warmupExercises(drills, ctx.templateIds),
+  });
+  if (!exercises.length) return null;
+
+  const notes = [
+    ...head,
+    voltra
+      ? `${voltra} cable exercise${voltra === 1 ? " is" : "s are"} on the Voltra${voltraSession ? `: Beyond+ session "${voltraSession}"` : ""}. Full running order is in Lift.`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+  return { routine: { title, notes, exercises }, skipped };
+}
+
+/**
+ * Today's workout, as the one routine to open: "Today: Day E — …". Written when a
+ * workout is started in Lift (the step you chose) and each morning (the coach's pick).
+ * The title keeps the day so Hevy's history still says which day it was.
+ */
 export async function pushHevyRoutine(
   brief: BriefData,
   variantKey: string,
@@ -245,125 +374,101 @@ export async function pushHevyRoutine(
   try {
     const variant = brief.variants?.[variantKey];
     if (!variant) return { ok: false, error: `no variant ${variantKey}` };
-
-    const [libRaw, mappingRaw, stateRaw, templatesRaw, routines, briefMd] = await Promise.all([
-      readFile("library/exercises.yaml"),
-      readFile("scripts/hevy_mapping.yaml"),
-      readFile(STATE_PATH),
-      readFile(TEMPLATES_PATH),
-      listRoutines(),
+    const [ctx, briefMd] = await Promise.all([
+      loadContext(),
       assessment === undefined ? readFile(`logs/briefs/${brief.date}.md`) : Promise.resolve(null),
     ]);
-
-    const day = dayTitle(brief, variant, dayNames);
-    const state = stateRaw ? (JSON.parse(stateRaw) as { id?: string }) : {};
-    // The routine you'd open in Hevy anyway. Beast mode can promote to another day,
-    // and dayTitle already names that one.
-    const dayRoutine = findDayRoutine(routines, dayLetter(day));
-    const title = dayRoutine ? dayRoutine.title : hevyTitle(day, variantKey, variant);
-
-    // Template ids come from the routines already in the account (the program's
-    // per-day routines use most exercises the program calls for), then from the cache
-    // of ones found before, and only then from the catalogue.
-    const templateIds = new Map<string, string>(Object.entries(cachedTemplates(templatesRaw)));
-    for (const r of routines) {
-      if (r.id === state.id) continue;
-      for (const e of r.exercises ?? []) {
-        if (e.title && e.exercise_template_id) templateIds.set(e.title.toLowerCase(), e.exercise_template_id);
-      }
-    }
-
-    // Lifts no routine uses yet: find (or create) them once, and remember the ids.
-    const ids = libraryIds(libRaw);
-    const titles = hevyTitles(mappingRaw);
-    const drills = warmupsFor(variant);
-    const drillSpecs = drills.flatMap(({ drill }) =>
-      drill
-        ? [
-            {
-              title: drill.hevy.title,
-              muscle_group: drill.hevy.muscle_group,
-              equipment_category: drill.hevy.equipment_category,
-              exercise_type: drill.hevy.exercise_type,
-            },
-          ]
-        : []
+    const title = hevyTitle(dayTitle(brief, variant, dayNames), variantKey, variant);
+    const built = await routineFor(
+      ctx,
+      brief,
+      variantKey,
+      title,
+      [
+        assessment ?? assessmentFor(briefMd, brief.date),
+        `${variantName(variantKey)} · ${variant.duration} · written by Lift`,
+      ],
+      // Only a started workout has a Beyond+ session to point at; the morning push
+      // (which passes its own assessment) doesn't send one.
+      assessment === undefined ? voltraTitle(brief.date) : undefined
     );
-    const needed = [
-      ...drillSpecs.map((d) => d.title),
-      ...variant.rows
-        .filter((r) => !isVoltraRow(r))
-        .map((r) => titles.get(lookupId(ids, r.name) ?? ""))
-        .filter((t): t is string => Boolean(t)),
-    ];
-    try {
-      const found = await resolveMissingTemplates(
-        needed,
-        templateIds,
-        mappingRaw,
-        {
-          list: () => listExerciseTemplates(),
-          create: (spec) => createExerciseTemplate(spec),
-        },
-        drillSpecs
-      );
-      if (Object.keys(found).length) {
-        for (const [t, id] of Object.entries(found)) templateIds.set(t, id);
-        await writeFile(
-          TEMPLATES_PATH,
-          JSON.stringify({ ...cachedTemplates(templatesRaw), ...found }, null, 2) + "\n",
-          `Hevy: remember ${Object.keys(found).length} exercise template id(s)`
-        );
-      }
-    } catch (err) {
-      // A missing lift is skipped and reported, as before; it never blocks the push.
-      console.warn("hevy template lookup failed", err);
-    }
-
-    // The day's warm-up drills, picked for what it trains (they replace the static
-    // warm-up the program's routines used to lead with).
-    const warmup = warmupExercises(drills, templateIds);
-
-    const { exercises, skipped, voltra } = buildExercises({
-      rows: variant.rows,
-      libraryIds: ids,
-      hevyTitles: titles,
-      templateIds,
-      warmup,
-    });
-    if (!exercises.length) return { ok: true, action: "none", exercises: 0, skipped };
-
-    const notes = [
-      assessment ?? assessmentFor(briefMd, brief.date),
-      `${variantName(variantKey)} · ${variant.duration} · written by Lift`,
-      voltra
-        ? `${voltra} cable exercise${voltra === 1 ? " is" : "s are"} on the Voltra: Beyond+ session "${voltraTitle(brief.date)}". Full running order is in Lift.`
-        : "",
-    ]
-      .filter(Boolean)
-      .join("\n");
-    const routine = { title, notes, exercises };
+    await saveFoundTemplates(ctx);
+    if (!built) return { ok: true, action: "none", exercises: 0, skipped: [] };
+    const { routine, skipped } = built;
 
     let action: "created" | "updated" = "updated";
-    if (dayRoutine) {
-      await updateRoutine(dayRoutine.id, routine);
-      return { ok: true, title, action, exercises: exercises.length, skipped };
-    }
-    let id = state.id;
-    if (id && routines.some((r) => r.id === id)) {
+    let id = ctx.state.id;
+    if (id && ctx.routines.some((r) => r.id === id)) {
       await updateRoutine(id, routine);
     } else {
       // First run, or the routine was deleted in Hevy: make a new one.
       id = (await createRoutine(routine)).id;
       action = "created";
     }
-    if (id !== state.id) {
+    if (id !== ctx.state.id) {
       await writeFile(STATE_PATH, JSON.stringify({ id }, null, 2) + "\n", "Hevy: track today's routine");
     }
-
-    return { ok: true, title, action, exercises: exercises.length, skipped };
+    return { ok: true, title, action, exercises: routine.exercises.length, skipped };
   } catch (err) {
     console.error("hevy routine push failed", err);
     return { ok: false, error: publicMessage(err) };
   }
+}
+
+/**
+ * The program's day routines ("Day A — Push" … "Day F — …"), each the coach's pick
+ * for that day: a base workout to fall back on, rewritten each morning so its
+ * warm-up, targets and notes are current. A day with no routine in Hevy gets one.
+ */
+export async function pushDayRoutines(
+  plans: Array<{ letter: string; name: string; brief: BriefData }>,
+  assessment: string
+): Promise<HevyPushResult[]> {
+  let ctx: HevyContext;
+  try {
+    ctx = await loadContext();
+  } catch (err) {
+    console.error("hevy day routines failed", err);
+    return [{ ok: false, error: publicMessage(err) }];
+  }
+  const out: HevyPushResult[] = [];
+  for (const { letter, name, brief } of plans) {
+    const title = `Day ${letter} — ${name}`;
+    try {
+      const variant = brief.variants.full;
+      const built = variant
+        ? await routineFor(ctx, brief, "full", title, [
+            assessment,
+            `Coach's pick${variant.duration ? ` · ${variant.duration}` : ""} · base workout, rewritten each morning by Lift. Today's workout is in the Today routine.`,
+          ])
+        : null;
+      if (!built) {
+        out.push({ ok: true, title, action: "none", exercises: 0, skipped: [] });
+        continue;
+      }
+      const existing = findDayRoutine(
+        ctx.routines.filter((r) => r.id !== ctx.state.id),
+        letter
+      );
+      if (existing) await updateRoutine(existing.id, built.routine);
+      else await createRoutine(built.routine);
+      out.push({
+        ok: true,
+        title,
+        action: existing ? "updated" : "created",
+        exercises: built.routine.exercises.length,
+        skipped: built.skipped,
+      });
+    } catch (err) {
+      // One day Hevy won't take never stops the rest.
+      console.error(`hevy day routine ${title} failed`, err);
+      out.push({ ok: false, title, error: publicMessage(err) });
+    }
+  }
+  try {
+    await saveFoundTemplates(ctx);
+  } catch (err) {
+    console.warn("hevy template cache write failed", err);
+  }
+  return out;
 }
