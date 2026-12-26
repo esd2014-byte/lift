@@ -42,6 +42,39 @@ test("verdicts: first, new best, up, on track, down, phoned in", () => {
   assert.equal(verdict([{ lb: 20, reps: 10, warmup: true }], sets(60, 10), null), null);
 });
 
+test("a session planned light isn't phoned in, unless it fell short of that too", () => {
+  const best = epley(70, 10);
+  const light = (now: LoggedSet[], before: LoggedSet[]) => verdict(now, before, best, true);
+  assert.equal(light(sets(55, 10, 2), sets(60, 10, 4))?.kind, "ontrack");
+  assert.equal(light(sets(20, 12, 2, { rpe: 6 }), sets(25, 12, 3))?.kind, "ontrack");
+  assert.match(light(sets(55, 10, 2), sets(60, 10, 3))!.text, /^Lighter on purpose: 2 sets, 3 last time$/);
+  assert.equal(light(sets(12, 15, 2), sets(12, 15, 3))?.kind, "ontrack", "high reps: judged per set");
+  // Not on track: the weight fell by two thirds, which the reps alone would hide.
+  assert.doesNotMatch(light(sets(15, 15, 2), sets(45, 15, 3))!.text, /on purpose/);
+  assert.equal(light(sets(55, 10, 1), sets(60, 10, 4))?.kind, "phoned", "one set of four");
+  assert.equal(light(sets(30, 10, 2), sets(60, 10, 3))?.kind, "phoned", "half the weight");
+  assert.equal(light(sets(80, 10, 2), sets(60, 10, 3))?.kind, "new");
+  assert.equal(verdict(sets(55, 10, 2), sets(60, 10, 4), best)?.kind, "phoned", "not planned light");
+});
+
+test("dayDetail: a light day is judged as one, and the next compares with the last full one", () => {
+  const ex = (date: string, lb: number, n: number): DigestSession => ({
+    date,
+    title: "Day A",
+    exercises: [{ name: "Bench", sets: n, top: { lb, reps: 10, rpe: null, seconds: null }, set_list: sets(lb, 10, n) }],
+  });
+  const hevy = [ex("2030-01-01", 70, 4), ex("2030-01-05", 60, 4), ex("2030-01-09", 55, 2), ex("2030-01-13", 60, 4)];
+  const log = [{ date: "2030-01-09", variant: "full", day: "Day A — Push", started_at: "", deload: true }];
+  const on = (date: string) => dayDetail(hevy, [], log, [], date, { hevy, voltra: [] }).exercises[0].verdict;
+  assert.equal(on("2030-01-09")?.kind, "ontrack");
+  assert.match(on("2030-01-13")!.text, /Stayed on track/);
+
+  // A best set on a light day is still the best, and a lift done only then isn't new.
+  const best = [ex("2030-01-05", 60, 4), ex("2030-01-09", 70, 2), ex("2030-01-13", 65, 4)];
+  assert.equal(dayDetail(best, [], log, [], "2030-01-13").exercises[0].verdict?.kind, "up");
+  assert.notEqual(dayDetail(best.slice(1), [], log, [], "2030-01-13").exercises[0].verdict?.kind, "first");
+});
+
 test("dayDetail: compares with the last earlier session from history", () => {
   const ex = (date: string, lb: number): DigestSession => ({
     date,

@@ -407,6 +407,7 @@ function coachBrief(brief: BriefData, id: string, day: ProgramDay | undefined): 
     day_name: alt.day_name || day?.name || `Day ${id}`,
     day_type: alt.day_type ?? day?.type ?? "real",
     source: "coach",
+    ...(brief.deload ? { deload: true } : {}),
     ...(alt.headline ? { headline: alt.headline } : {}),
     variants,
   };

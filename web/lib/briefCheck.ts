@@ -140,6 +140,7 @@ export function checkBrief(raw: unknown): {
     ...(str(b.generated_at, 40) ? { generated_at: str(b.generated_at, 40) } : {}),
     ...(str(b.headline, 300) ? { headline: str(b.headline, 300) } : {}),
     injury_flag: str(b.injury_flag, 300) ?? null,
+    ...(b.deload === true ? { deload: true } : {}),
     variants,
     ...((alt) => (alt ? { alternates: alt } : {}))(alternates(b.alternates, problems)),
   };

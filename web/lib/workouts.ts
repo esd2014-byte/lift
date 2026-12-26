@@ -22,6 +22,8 @@ export type WorkoutEntry = {
   closed_unended?: boolean;
   /** A program day the athlete picked over the coach's recommendation. */
   off_plan?: boolean;
+  /** The coach wrote it lighter on purpose, so it isn't judged as a full session. */
+  deload?: boolean;
 };
 
 /** Longer than this and the timer was left running, not trained through. */

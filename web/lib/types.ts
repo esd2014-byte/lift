@@ -51,6 +51,8 @@ export type BriefData = {
   headline?: string;
   voltra_mounts?: string[];
   injury_flag?: string | null;
+  /** The coach made today lighter on purpose: a deload, or a lift after time off. */
+  deload?: boolean;
   variants: Record<string, Variant>;
   /** Day letter -> the coach's variants for that day, when he picks it over today's. */
   alternates?: Record<string, Alternate>;

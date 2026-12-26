@@ -47,6 +47,7 @@ export function resolveBrief(
       day_name: built.day_name,
       day_type: built.day_type,
       source: "program",
+      deload: undefined, // the program's own sets, not the coach's lighter ones
       headline: "The coach left today's workout out of the brief, so this is the day straight from your program.",
       variants: built.variants,
     },
