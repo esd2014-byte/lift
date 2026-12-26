@@ -76,6 +76,28 @@ test("isoTests: by action id, then name; other exercises kept; unnamed only by a
   );
 });
 
+test("isoTests: a one-arm row is its own test, not the row; a name with no id still matches", () => {
+  const t = isoTests(
+    [
+      s("2030-01-07", "a", [328], ["Seated Cable Row"], [3]),
+      s("2030-01-07", "b", [146], ["One Arm Seated Cable Row"], [21]),
+      s("2030-01-07", "c", [148], ["One Arm Seated Cable Row"], [21]),
+      s("2030-01-08", "a", [140], ["One Arm Seated Cable Row"], [21]),
+      s("2030-01-09", "a", [62], ["Curl"]),
+    ],
+    lifts
+  );
+  assert.deepEqual(
+    t.map((x) => [x.date, x.lift, x.peak]),
+    [
+      ["2030-01-07", "voltra_row", 328],
+      ["2030-01-07", "action:One Arm Seated Cable Row", 148],
+      ["2030-01-08", "action:One Arm Seated Cable Row", 140],
+      ["2030-01-09", "voltra_curl", 62],
+    ]
+  );
+});
+
 test("due: from the latest scheduled day until each lift has a result; a missed test keeps asking", () => {
   const schedule = ["2030-01-07", "2030-02-04"];
   const none = testStatus(lifts, [], schedule, "2030-01-06");
