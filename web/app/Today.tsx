@@ -84,7 +84,8 @@ export default function Today({
   const data: BriefData = (pickedDay && programDays[pickedDay]) || brief;
   const offPlan = data !== brief;
   // A day the coach wrote out (the full days) vs one built by rule from the program.
-  const ruleBuilt = offPlan && data.source === "program";
+  // Usually another day he picked; today's own when the coach left its workout out.
+  const ruleBuilt = data.source === "program";
   const keys = ORDER.filter((k) => data.variants?.[k]);
   /** The intensity slider: Quick to Beast mode, the coach's pick in the middle. */
   const steps = STEPS.filter((k) => data.variants?.[k]);
@@ -137,7 +138,8 @@ export default function Today({
   const v: Variant | undefined = data.variants?.[active];
   const stepIndex = (steps as readonly string[]).indexOf(active);
   /** The slider's words. The middle step is the coach's, unless another day was picked. */
-  const stepName = (k: string) => (k === "full" ? (offPlan ? "As planned" : "Coach's pick") : variantName(k));
+  const stepName = (k: string) =>
+    k === "full" ? (offPlan || ruleBuilt ? "As planned" : "Coach's pick") : variantName(k);
   const day = dayTitle(data, v, dayNames);
   // The card shows the brief's own name for the day ("Push + Day F finisher") unless
   // the variant trains a different day; the apps get the program's routine name.
@@ -286,7 +288,9 @@ export default function Today({
 
       <div className="card">
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 6 }}>
-          {!offPlan ? (
+          {!offPlan && ruleBuilt ? (
+            <span className="pill due">From your program</span>
+          ) : !offPlan ? (
             <span className="pill ok">Coach&apos;s pick</span>
           ) : ruleBuilt ? (
             <span className="pill due">Your pick</span>

@@ -2,7 +2,7 @@ import { readMany } from "./store";
 import { todayISO } from "./date";
 import { rollingAverage } from "./bodyweight";
 import { parseDayNames } from "./program";
-import { checkBrief } from "./briefCheck";
+import { resolveBrief } from "./dayBrief";
 import { parseLog, type WorkoutEntry } from "./workouts";
 import { fillLoads, guessInputs, GUESS_PATHS } from "./loadGuess";
 import { voltraMaxLb } from "./voltraLimits";
@@ -171,14 +171,18 @@ export async function loadDay(): Promise<DayState> {
   const briefDate = briefDates.find((d) => files[`logs/briefs/${d}.md`]) ?? null;
   const briefMarkdown = briefDate ? files[`logs/briefs/${briefDate}.md`] : null;
   // Model-written: checked and bounded before anything renders or pushes it.
-  const checked = briefDate ? checkBrief(parseJson<unknown>(files[`logs/briefs/${briefDate}.json`])) : null;
+  const checked = briefDate
+    ? resolveBrief(parseJson<unknown>(files[`logs/briefs/${briefDate}.json`]), files, today)
+    : null;
   // Voltra rows without a load get a calibration guess from lift history.
   const guesses = guessInputs(files);
   const equipment = readEquipment(files["gym/equipment.yaml"] ?? null);
   const trips = parseTrips(files["logs/trips.json"] ?? null);
   // On a trip, Traveling sessions are converted for that hotel's gym.
   const trip = activeTrip(trips, today);
-  const briefData = checked?.brief ? fillLoads(checked.brief, guesses) : null;
+  const briefData = checked?.brief
+    ? fillLoads(checked.brief, guesses, { anyRow: checked.brief.source === "program" })
+    : null;
   // Every program day as a full set of variants: the coach's for the full days he
   // wrote out, rule-built for the rest. Rule-built days get loads from history.
   const programDays = Object.fromEntries(

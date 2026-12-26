@@ -1,5 +1,5 @@
-import { checkBrief } from "./briefCheck";
 import { todayISO } from "./date";
+import { readDayBrief } from "./dayBrief";
 import { missingStations, readEquipment } from "./gym";
 import { assessmentFor } from "./hevyNotes";
 import { pushDayRoutines, pushHevyRoutine, type HevyPushResult } from "./hevyRoutine";
@@ -19,18 +19,18 @@ import type { BriefData } from "./types";
  */
 export async function morningHevy(): Promise<{ ok: boolean; today?: HevyPushResult; days: HevyPushResult[] }> {
   const today = todayISO();
-  const [jsonRaw, md, programRaw, libraryRaw, travelRaw, equipmentRaw, tripsRaw, variantsRaw] = await Promise.all([
-    readFile(`logs/briefs/${today}.json`),
-    readFile(`logs/briefs/${today}.md`),
-    readFile("program/current.yaml"),
-    readFile("library/exercises.yaml"),
-    readFile("program/travel.yaml"),
-    readFile("gym/equipment.yaml"),
-    readFile("logs/trips.json"),
-    readFile("logs/variants.json"),
-  ]);
+  const [{ brief: checked }, md, programRaw, libraryRaw, travelRaw, equipmentRaw, tripsRaw, variantsRaw] =
+    await Promise.all([
+      readDayBrief(today, today),
+      readFile(`logs/briefs/${today}.md`),
+      readFile("program/current.yaml"),
+      readFile("library/exercises.yaml"),
+      readFile("program/travel.yaml"),
+      readFile("gym/equipment.yaml"),
+      readFile("logs/trips.json"),
+      readFile("logs/variants.json"),
+    ]);
   const assessment = assessmentFor(md, today);
-  const checked = jsonRaw ? checkBrief(JSON.parse(jsonRaw)).brief : null;
   const dayNames = parseDayNames(programRaw);
 
   let started = false;
@@ -43,7 +43,12 @@ export async function morningHevy(): Promise<{ ok: boolean; today?: HevyPushResu
 
   let todayResult: HevyPushResult | undefined;
   if (!started && checked?.variants.full) {
-    todayResult = await pushHevyRoutine(await withGuessedLoads(checked), "full", dayNames, assessment);
+    todayResult = await pushHevyRoutine(
+      await withGuessedLoads(checked, { anyRow: checked.source === "program" }),
+      "full",
+      dayNames,
+      assessment
+    );
   }
 
   // The base workouts: home gym, never the hotel. Today's day is the coach's brief
