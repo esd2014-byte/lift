@@ -16,17 +16,16 @@ export function dayLetter(title: string | undefined): string | null {
   return m ? m[1] : null;
 }
 
-/** The program days logged on each date: from Lift's own log, or Hevy's titles when Lift has none. */
+/** Every program day logged on each date, in Lift's own log or a Hevy title. */
 export function daysByDate(workouts: WorkoutEntry[], hevy: DigestSession[]): Record<string, string[]> {
-  const collect = (entries: Array<[string, string | undefined]>) => {
-    const out: Record<string, string[]> = {};
-    for (const [date, title] of entries) {
-      const letter = dayLetter(title);
-      if (letter) (out[date] ??= []).push(letter);
-    }
-    return out;
+  const out: Record<string, string[]> = {};
+  const see = (date: string, title: string | undefined) => {
+    const letter = dayLetter(title);
+    if (letter && !out[date]?.includes(letter)) (out[date] ??= []).push(letter);
   };
-  return { ...collect(hevy.map((s) => [s.date, s.title])), ...collect(workouts.map((w) => [w.date, w.day])) };
+  for (const w of workouts) see(w.date, w.day);
+  for (const s of hevy) see(s.date, s.title);
+  return out;
 }
 
 /**

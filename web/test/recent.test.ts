@@ -56,13 +56,13 @@ test("last trained per day: before the program's start the letters meant other d
   assert.deepEqual(lastTrainedByDay(log, [], TODAY, "2030-01-07"), { C: "2030-01-08" });
 });
 
-test("days by date: Lift's log wins over Hevy's title; untitled dates are left out", () => {
+test("days by date: Lift's log and Hevy's titles together; untitled dates are left out", () => {
   assert.deepEqual(
     daysByDate(
       [workout("2030-01-08", "Day C — Lower")],
       [hevy("2030-01-08", "Day B — Pull"), hevy("2030-01-05", "Today: Day B — Pull"), hevy("2030-01-04", "Morning")]
     ),
-    { "2030-01-08": ["C"], "2030-01-05": ["B"] }
+    { "2030-01-08": ["C", "B"], "2030-01-05": ["B"] }
   );
 });
 
