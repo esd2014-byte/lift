@@ -99,7 +99,34 @@ const eq = (label, got, want) => {
     S.dayTitle(brief, { label: "x", meta: "Day E", hevy_routine: "Day B — Pull", duration: "", rows: [] }, names),
     "Day B — Pull"
   );
-  eq("voltra title is the date", S.voltraTitle("2030-01-05"), "2030.01.05");
+  eq("voltra title: date and day", S.voltraTitle("2030-01-05", "Day A — Push"), "2030.01.05-Push");
+  eq("voltra title drops (optional)", S.voltraTitle("2030-01-05", "Day F — Arms (optional)"), "2030.01.05-Arms");
+  eq("voltra title keeps a rest day's name", S.voltraTitle("2030-01-05", "Rest day"), "2030.01.05-Rest day");
+  eq("voltra title without a name", S.voltraTitle("2030-01-05", "Day G"), "2030.01.05");
+  eq("voltra title fits the device", S.voltraTitle("2030-01-05", "Day A — " + "x".repeat(80)).length, 50);
+  eq(
+    "promotion past Day F",
+    S.dayTitle(brief, { label: "Beast", meta: "promote to Day G", duration: "", rows: [] }, { G: "Reset" }),
+    "Day G — Reset"
+  );
+  {
+    const find = (titles, title) =>
+      S.findVoltraSession(
+        titles.map((t, id) => ({ id, title: t })),
+        "2030-01-05",
+        title,
+        names
+      )?.title;
+    eq("finds the old date-only title", find(["2030.01.04", "2030.01.05"], "2030.01.05-Push"), "2030.01.05");
+    eq(
+      "finds today's session after a change of day",
+      find(["2030.01.05-Upper Hypertrophy"], "2030.01.05-Push"),
+      "2030.01.05-Upper Hypertrophy"
+    );
+    eq("the exact title wins", find(["2030.01.05", "2030.01.05-Push"], "2030.01.05-Push"), "2030.01.05-Push");
+    eq("never a session titled by hand", find(["2030.01.05-extra curls"], "2030.01.05-Push"), undefined);
+    eq("never another date's", find(["2030.01.04-Push"], "2030.01.05-Push"), undefined);
+  }
   eq(
     "a rest day's work is named by the brief",
     S.dayTitle(

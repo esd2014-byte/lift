@@ -32,7 +32,14 @@ function setsOf(r: Row): number {
   return m ? Number(m[2]) : 3;
 }
 
+/** "1 × 1200s": a long piece by the clock. A second set would double the workout, not nudge it. */
+function isLongTimed(r: Row): boolean {
+  const m = /^\s*1\s*[×x]\s*(\d+)\s*(s|sec|secs|seconds|min|mins|minutes)\b/i.exec(r.reps);
+  return m !== null && Number(m[1]) * (/^m/i.test(m[2]) ? 60 : 1) >= 300;
+}
+
 function withSets(r: Row, n: number): Row {
+  if (isLongTimed(r)) return r;
   return SETS.test(r.reps) ? { ...r, reps: r.reps.replace(SETS, (_, a, _n, b) => `${a}${n}${b}`) } : r;
 }
 
@@ -160,11 +167,15 @@ export function beastFloor(full: Variant, beast: Variant): Variant {
 export function withSteps<V extends Record<string, Variant>>(variants: V): V {
   const full = variants.full;
   if (!full?.rows?.length) return variants;
-  const beast = variants.beast?.rows?.length ? beastFloor(full, variants.beast) : undefined;
+  const floored = variants.beast?.rows?.length ? beastFloor(full, variants.beast) : undefined;
+  // A day that is one long timed piece has nothing to add, so it has no Beast mode.
+  const beast = floored && sig(floored.rows) !== sig(full.rows) ? floored : undefined;
   const s = shorter(full, variants.minimum?.rows?.length ? variants.minimum : undefined);
   const h = harder(full, beast);
+  const rest = { ...variants };
+  if (!beast) delete rest.beast;
   return {
-    ...variants,
+    ...rest,
     ...(beast ? { beast } : {}),
     ...(s ? { shorter: s } : {}),
     ...(h ? { harder: h } : {}),

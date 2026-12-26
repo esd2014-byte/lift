@@ -27,7 +27,8 @@ import Goal from "./Goal";
 import Gym from "./Gym";
 import { activeTrip } from "@/lib/trips";
 import { HOTEL_GYMS } from "@/lib/programDay";
-import { dayDetail, lastTrainedByDay, loggedDates, noteDates, questions } from "@/lib/recent";
+import { planDates } from "@/lib/programDay";
+import { dayDetail, daysByDate, lastTrainedByDay, loggedDates, noteDates, questions } from "@/lib/recent";
 import { workoutDay } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -105,7 +106,11 @@ export default async function Page() {
   const plan = state.plan
     ? planView(state.plan, {
         today: state.today,
-        trainingDates: merged.map((s) => s.date),
+        trainingDates: planDates(
+          merged.map((s) => s.date),
+          daysByDate(state.workouts, state.sessions),
+          state.program
+        ),
         bodyweight: state.weighIns,
         rolling7: state.bodyweight.rolling7,
         anchors: state.anchorSeries,
@@ -275,7 +280,12 @@ export default async function Page() {
                   todayDay={state.briefData?.day ?? null}
                   program={state.program}
                   metrics={metrics}
-                  lastByDay={lastTrainedByDay(state.workouts, state.sessions, state.today)}
+                  lastByDay={lastTrainedByDay(
+                    state.workouts,
+                    state.sessions,
+                    state.today,
+                    String(state.program?.meta.starts ?? "").slice(0, 10)
+                  )}
                   today={state.today}
                 />
                 <Goal goals={state.goals} bodyweight={state.bodyweight} today={state.today} />

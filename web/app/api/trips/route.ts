@@ -43,7 +43,9 @@ async function handlePOST(req: NextRequest) {
       ["program/current.yaml", "logs/workouts.json", "logs/hevy/recent.json", `logs/briefs/${today}.json`],
       []
     );
-    const rotation = (parseProgram(files["program/current.yaml"] ?? null)?.days ?? []).map((d) => d.id);
+    const program = parseProgram(files["program/current.yaml"] ?? null);
+    const rotation = (program?.days ?? []).map((d) => d.id);
+    const programStart = String(program?.meta.starts ?? "").slice(0, 10);
 
     let trip: Trip | null = null;
     let problem: string | null = null;
@@ -80,7 +82,10 @@ async function handlePOST(req: NextRequest) {
       const next =
         input.from === today && briefDay && rotation.includes(briefDay)
           ? briefDay
-          : nextInRotation(rotation, lastTrainedByDay(parseLog(files["logs/workouts.json"] ?? null), hevy, today));
+          : nextInRotation(
+              rotation,
+              lastTrainedByDay(parseLog(files["logs/workouts.json"] ?? null), hevy, today, programStart)
+            );
       const days = proposeDays(input.from, input.to, rotation, next);
       await updateFile(PATH, (cur) => apply(addTrip(cur, input, days, now)), `Trip ${input.from} to ${input.to}`);
     } else if (body.action === "set_day") {

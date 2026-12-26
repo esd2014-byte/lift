@@ -378,7 +378,8 @@ export async function pushHevyRoutine(
       loadContext(),
       assessment === undefined ? readFile(`logs/briefs/${brief.date}.md`) : Promise.resolve(null),
     ]);
-    const title = hevyTitle(dayTitle(brief, variant, dayNames), variantKey, variant);
+    const day = dayTitle(brief, variant, dayNames);
+    const title = hevyTitle(day, variantKey, variant);
     const built = await routineFor(
       ctx,
       brief,
@@ -390,7 +391,7 @@ export async function pushHevyRoutine(
       ],
       // Only a started workout has a Beyond+ session to point at; the morning push
       // (which passes its own assessment) doesn't send one.
-      assessment === undefined ? voltraTitle(brief.date) : undefined
+      assessment === undefined ? voltraTitle(brief.date, day) : undefined
     );
     await saveFoundTemplates(ctx);
     if (!built) return { ok: true, action: "none", exercises: 0, skipped: [] };

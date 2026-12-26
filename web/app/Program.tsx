@@ -42,6 +42,7 @@ export default function Program({
   today: string;
 }) {
   const perWeek = program?.structure.days_per_week ?? program?.days.length ?? 0;
+  const lifts = program?.structure.lifts_per_week ?? 0;
   const real = program?.days.filter((d) => d.type === "real") ?? [];
   const short = program?.days.filter((d) => d.type === "short") ?? [];
   const range = (days: typeof real) => {
@@ -64,15 +65,25 @@ export default function Program({
         <>
           <p className="eyebrow">The program</p>
           <p className="sub" style={{ marginTop: 0 }}>
-            {[
-              `${perWeek} training days a week`,
-              real.length ? `${real.length} full (${range(real)})` : "",
-              short.length ? `${short.length} short (${range(short)})` : "",
-              perWeek < 7 ? `${7 - perWeek} rest` : "",
-            ]
+            {(lifts
+              ? [
+                  `${lifts} lifts a week (${range(real)})`,
+                  `short days between them (${range(short)})`,
+                  `in the gym ${perWeek} days of 7`,
+                ]
+              : [
+                  `${perWeek} training days a week`,
+                  real.length ? `${real.length} full (${range(real)})` : "",
+                  short.length ? `${short.length} short (${range(short)})` : "",
+                  perWeek < 7 ? `${7 - perWeek} rest` : "",
+                ]
+            )
               .filter(Boolean)
               .join(" · ")}
-            . Days run in order; a missed day waits, it isn&apos;t owed.
+            .{" "}
+            {lifts
+              ? "A lift that's due comes before a short day; a missed one waits, it isn't owed."
+              : "Days run in order; a missed day waits, it isn't owed."}
           </p>
           <ol className="rotation">
             {program.days.map((d) => (

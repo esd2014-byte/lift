@@ -49,6 +49,19 @@ test("shorter with one block takes a set off each lift, never below two", () => 
   assert.equal(shorter(tiny), null);
 });
 
+test("a long timed piece never gets a second set", () => {
+  const row: Variant = {
+    ...full,
+    duration: "10-20 min",
+    rows: [{ name: "Easy Row", reps: "1 × 1200s", superset: null }],
+  };
+  assert.equal(harder(row), null);
+  assert.equal(beastFloor(row, row).rows[0].reps, "1 × 1200s");
+  assert.equal(harder({ ...row, rows: [{ name: "Easy Row", reps: "1 × 1200 sec", superset: null }] }), null);
+  assert.equal(harder({ ...row, rows: [{ name: "Easy Row", reps: "1 × 20 min", superset: null }] }), null);
+  assert.equal(withSteps({ full: row, beast: { ...row, label: "Beast mode" } }).beast, undefined);
+});
+
 test("harder adds a set to every lift", () => {
   const h = harder(full)!;
   assert.deepEqual(

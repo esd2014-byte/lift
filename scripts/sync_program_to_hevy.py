@@ -75,7 +75,7 @@ def resolve_templates(mapping, dry_run):
             continue
         hevy_api._request("POST", "/exercise_templates", body={"exercise": {
             "title": spec["title"],
-            "exercise_type": "weight_reps",
+            "exercise_type": spec.get("exercise_type", "weight_reps"),
             "muscle_group": spec["muscle_group"],
             "equipment_category": spec["equipment_category"],
         }})
