@@ -98,13 +98,15 @@ async function handlePOST(req: NextRequest) {
 
       const day = dayTitle(brief, brief.variants[variant], dayNames);
       const offPlan = body.day ? { off_plan: true } : {};
+      // Beast mode and the harder version aren't light, even on a light day.
+      const light = brief.deload && variant !== "beast" && variant !== "harder";
       const entry = {
         date: today,
         variant,
         day,
         started_at: now,
         ...offPlan,
-        ...(brief.deload ? { deload: true } : {}),
+        ...(light ? { deload: true } : {}),
       };
       // Each log is re-read inside its update, so a concurrent write can't be lost.
       await Promise.all([

@@ -208,13 +208,21 @@ export function hevySets(e: DigestSession["exercises"][number]): LoggedSet[] {
   );
 }
 
-/** The verdict from every earlier session of the same thing. `earlier` is oldest first. */
-function judge(sets: LoggedSet[], earlier: LoggedSet[][], lighter: boolean): Verdict | null {
+/** One earlier session of an exercise, and whether the coach had planned that day light. */
+type Earlier = { sets: LoggedSet[]; light: boolean };
+
+/**
+ * The verdict from every earlier session of the same thing. `earlier` is oldest first.
+ * A light session still counts toward the best, but the comparison is with the last full
+ * one, unless light ones are all there is.
+ */
+function judge(sets: LoggedSet[], earlier: Earlier[], lighter: boolean): Verdict | null {
   const best = earlier.reduce<number | null>((m, s) => {
-    const e = bestE1rm(s);
+    const e = bestE1rm(s.sets);
     return e != null && (m == null || e > m) ? e : m;
   }, null);
-  return verdict(sets, earlier.at(-1) ?? null, best, lighter);
+  const previous = earlier.filter((s) => !s.light).at(-1) ?? earlier.at(-1);
+  return verdict(sets, previous?.sets ?? null, best, lighter);
 }
 
 /**
@@ -230,14 +238,11 @@ export function dayDetail(
   date: string,
   history?: { hevy: DigestSession[]; voltra: VoltraSession[] }
 ): DayDetail {
-  // A session planned light is no yardstick: the next one compares with the last full one.
   const light = new Set(workouts.filter((w) => w.deload).map((w) => w.date));
   const lighter = light.has(date);
-  const pastHevy = [...(history?.hevy ?? hevy)]
-    .filter((s) => s.date < date && !light.has(s.date))
-    .sort((a, b) => (a.date < b.date ? -1 : 1));
+  const pastHevy = [...(history?.hevy ?? hevy)].filter((s) => s.date < date).sort((a, b) => (a.date < b.date ? -1 : 1));
   const pastVoltra = [...(history?.voltra ?? voltra)]
-    .filter((s) => s.date < date && !light.has(s.date))
+    .filter((s) => s.date < date)
     .sort((a, b) => (a.date < b.date ? -1 : 1));
   const fixed = (source: "hevy" | "voltra", name: string) =>
     corrections.some((c) => c.date === date && c.source === source && c.exercise.toLowerCase() === name.toLowerCase());
@@ -251,7 +256,9 @@ export function dayDetail(
       const sets = hevySets(e);
       const want = e.name.toLowerCase();
       const earlier = pastHevy.flatMap((p) =>
-        (p.exercises ?? []).filter((x) => x.name?.toLowerCase() === want).map(hevySets)
+        (p.exercises ?? [])
+          .filter((x) => x.name?.toLowerCase() === want)
+          .map((x) => ({ sets: hevySets(x), light: light.has(p.date) }))
       );
       exercises.push({
         source: "hevy",
@@ -280,14 +287,15 @@ export function dayDetail(
         ? null
         : pastVoltra
             .filter((p) => !p.unnamed && !p.isometric && p.action_ids?.length === 1 && p.action_ids[0] === id)
-            .map(
-              (p) =>
+            .map((p) => ({
+              light: light.has(p.date),
+              sets:
                 p.set_list ??
                 Array.from({ length: p.sets }, () => ({
                   lb: null,
                   reps: Math.max(1, Math.round(p.reps / Math.max(1, p.sets))),
-                }))
-            );
+                })),
+            }));
     exercises.push({
       source: "voltra",
       name,

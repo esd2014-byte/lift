@@ -36,13 +36,16 @@ const totalSeconds = (sets: LoggedSet[]) => work(sets).reduce((n, s) => n + (s.s
 /** A planned lighter session drops about 10%; rounding to a real dumbbell can make it 20%. */
 const LIGHTER_MAX_DROP = 0.25;
 
-/** At least half the sets, each near last time's: by 1RM, or by reps or seconds per set. */
+/** At least half the sets, each near last time's: by 1RM, or by the weight and the reps or seconds per set. */
 function keptEnough(now: LoggedSet[], before: LoggedSet[]): boolean {
   if (now.length < before.length / 2) return false;
   const perSet = (sets: LoggedSet[]) => (totalReps(sets) || totalSeconds(sets)) / sets.length;
   const [a, b] = [bestE1rm(now), bestE1rm(before)];
-  const kept = a && b ? a / b : perSet(now) / perSet(before);
-  return kept >= 1 - LIGHTER_MAX_DROP;
+  const top = (sets: LoggedSet[]) => Math.max(0, ...sets.map((s) => s.lb ?? 0));
+  const near = (x: number, y: number) => x >= y * (1 - LIGHTER_MAX_DROP);
+  if (a && b) return near(a, b);
+  // Over 12 reps there's no 1RM to compare; a set with no weight logged says nothing about it.
+  return near(perSet(now), perSet(before)) && (!top(now) || near(top(now), top(before)));
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;

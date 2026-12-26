@@ -342,6 +342,8 @@ test("workout: a day the coach planned light is logged as one; the program's own
   writeFileSync(p, JSON.stringify({ ...JSON.parse(readFileSync(p, "utf8")), deload: true, alternates: {} }));
   await call(workout, { action: "start", variant: "full", briefDate: today });
   assert.equal(JSON.parse(file("logs/workouts.json")).at(-1).deload, true);
+  assert.equal((await call(workout, { action: "start", variant: "beast", briefDate: today })).status, 200);
+  assert.equal("deload" in JSON.parse(file("logs/workouts.json")).at(-1), false, "Beast mode isn't light");
   await call(workout, { action: "start", variant: "full", day: "B" });
   assert.equal("deload" in JSON.parse(file("logs/workouts.json")).at(-1), false);
 });
