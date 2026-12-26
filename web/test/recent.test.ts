@@ -6,7 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dayLetter, lastSession, lastTrainedByDay, noteDates, questions } from "@/lib/recent";
+import { dayLetter, daysByDate, lastSession, lastTrainedByDay, noteDates, questions } from "@/lib/recent";
 import { briefParts } from "@/lib/markdown";
 import type { DigestSession, VoltraSession } from "@/lib/metrics";
 import type { WorkoutEntry } from "@/lib/workouts";
@@ -49,6 +49,21 @@ test("last trained per day: newest date wins, future dates ignored", () => {
     TODAY
   );
   assert.deepEqual(last, { A: "2030-01-08", B: "2030-01-05" });
+});
+
+test("last trained per day: before the program's start the letters meant other days", () => {
+  const log = [workout("2030-01-02", "Day A — Push"), workout("2030-01-08", "Day C — Lower")];
+  assert.deepEqual(lastTrainedByDay(log, [], TODAY, "2030-01-07"), { C: "2030-01-08" });
+});
+
+test("days by date: Lift's log wins over Hevy's title; untitled dates are left out", () => {
+  assert.deepEqual(
+    daysByDate(
+      [workout("2030-01-08", "Day C — Lower")],
+      [hevy("2030-01-08", "Day B — Pull"), hevy("2030-01-05", "Today: Day B — Pull"), hevy("2030-01-04", "Morning")]
+    ),
+    { "2030-01-08": ["C"], "2030-01-05": ["B"] }
+  );
 });
 
 test("last session: Hevy and Voltra on the newest day, capped at six lines", () => {

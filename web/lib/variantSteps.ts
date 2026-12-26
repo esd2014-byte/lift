@@ -32,7 +32,14 @@ function setsOf(r: Row): number {
   return m ? Number(m[2]) : 3;
 }
 
+/** "1 × 1200s": a long piece by the clock. A second set would double the workout, not nudge it. */
+function isLongTimed(r: Row): boolean {
+  const m = /^\s*1\s*[×x]\s*(\d+)\s*(?:s|sec|secs|seconds)\b/i.exec(r.reps);
+  return m !== null && Number(m[1]) >= 300;
+}
+
 function withSets(r: Row, n: number): Row {
+  if (isLongTimed(r)) return r;
   return SETS.test(r.reps) ? { ...r, reps: r.reps.replace(SETS, (_, a, _n, b) => `${a}${n}${b}`) } : r;
 }
 

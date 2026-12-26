@@ -10,7 +10,7 @@ import {
   sessionPayload,
   type SessionItem,
 } from "./voltra";
-import { isVoltraRow, voltraTitle } from "./session";
+import { dayTitle, findVoltraSession, isVoltraRow, voltraTitle } from "./session";
 import { cableSetting } from "./stations";
 import { rampRows, rampSets } from "./warmups";
 import { voltraMaxLb } from "./voltraLimits";
@@ -21,15 +21,15 @@ import type { BriefData, Row } from "./types";
  *
  * The flow this serves: start the workout in Lift, and when the first cable
  * exercise comes up the session is already waiting on the device with the right
- * movements and loads, titled with the date ("2026.09.28"). Nothing is programmed
- * by hand.
+ * movements and loads, titled with the date and the day ("2026.12.25-Push"). Nothing is
+ * programmed by hand.
  *
  * Only exercises present in scripts/voltra_mapping.yaml are pushed. An unmapped
  * exercise is skipped and reported, never guessed at - the action name is what makes
  * the logged workout identifiable later, and a wrong name is worse than a gap.
  *
  * Idempotent per day: a session already created for this date is updated, not
- * duplicated, even if the chosen variant changed.
+ * duplicated, even if the chosen variant or day changed.
  */
 
 type Mapping = {
@@ -120,7 +120,12 @@ export type VoltraPushResult = {
   error?: string;
 };
 
-export async function pushVoltraSession(brief: BriefData, variantKey: string): Promise<VoltraPushResult> {
+export async function pushVoltraSession(
+  brief: BriefData,
+  variantKey: string,
+  /** Program day letter -> name, to title the session with the day it trains. */
+  dayNames: Record<string, string>
+): Promise<VoltraPushResult> {
   try {
     const [mapRaw, libRaw, equipRaw] = await Promise.all([
       readFile("scripts/voltra_mapping.yaml"),
@@ -176,14 +181,13 @@ export async function pushVoltraSession(brief: BriefData, variantKey: string): P
 
     if (!items.length) return { ok: true, action: "none", exercises: 0, skipped };
 
-    const title = voltraTitle(brief.date);
+    const title = voltraTitle(brief.date, dayTitle(brief, variant, dayNames));
     const payload = sessionPayload(title, items);
 
-    // One session per date. Beyond+ refuses a second session with the same title,
-    // so a session already there for today (another variant, a second Start) is
-    // updated instead.
+    // One session per date. A session Lift already made for today (another variant,
+    // another day, a second Start) is updated, and renamed if the day changed.
     const before = await listSessions();
-    const existing = before.sessions.find((s) => s.title === title);
+    const existing = findVoltraSession(before.sessions, brief.date, title, dayNames);
 
     let action: "created" | "updated" = "created";
     let reply: unknown;
@@ -194,13 +198,13 @@ export async function pushVoltraSession(brief: BriefData, variantKey: string): P
       } catch (err) {
         // The session there may be stale or empty, so this is a failure, with the
         // one-step way out.
-        console.warn(`voltra session update failed for "${title}"`, err);
+        console.warn(`voltra session update failed for "${existing.title}"`, err);
         return {
           ok: false,
           title,
           skipped,
           guessedLoads,
-          error: `couldn't update "${title}" (${publicMessage(err)}). Delete it in Beyond+ and tap Start again`,
+          error: `couldn't update "${existing.title}" (${publicMessage(err)}). Delete it in Beyond+ and tap Start again`,
         };
       }
     } else {

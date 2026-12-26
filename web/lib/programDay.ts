@@ -40,12 +40,39 @@ export type ProgramDay = {
 
 export type Program = {
   meta: { version?: number; starts?: string; block?: string; block_length_weeks?: number };
-  structure: { days_per_week?: number; real_days?: string[]; short_days?: string[] };
+  structure: {
+    days_per_week?: number;
+    /** Set when easy days don't count as lifts: how many full lifts a week the plan is scored on. */
+    lifts_per_week?: number;
+    real_days?: string[];
+    short_days?: string[];
+  };
   days: ProgramDay[];
   nextTest: string | null;
 };
 
 type LibEntry = { name: string; station?: string; tolerance?: string; status?: string; location?: string };
+
+/**
+ * The training dates that count toward the plan. A program with `lifts_per_week` scores
+ * its full lifts only: ten easy minutes keep the habit, they don't build the muscle the
+ * plan promises. A date is dropped only when every program day logged on it is a short
+ * one; a date nobody named, or from before this program (its letters meant other days),
+ * still counts. Without `lifts_per_week`, every date counts.
+ */
+export function planDates(
+  dates: string[],
+  daysByDate: Record<string, string[]>,
+  program: Pick<Program, "meta" | "structure" | "days"> | null
+): string[] {
+  if (!program?.structure.lifts_per_week) return dates;
+  const starts = String(program.meta.starts ?? "").slice(0, 10);
+  const short = new Set(program.days.filter((d) => d.type === "short").map((d) => d.id));
+  return dates.filter((d) => {
+    const letters = daysByDate[d] ?? [];
+    return d < starts || !letters.length || letters.some((l) => !short.has(l));
+  });
+}
 
 /** Program days in rotation order, plus the block and testing context around them. */
 export function parseProgram(raw: string | null): Program | null {
@@ -257,7 +284,7 @@ export function travelRows(
  * day the coach didn't write out:
  *   As planned  the program as written
  *   Beast mode  +1 set on the anchors, everything kept, plus a short day's opener
- *   Quick       the first block, 3 sets
+ *   Quick       the first lifts, 3 sets
  *   Traveling   converted for a hotel gym (program/travel.yaml)
  */
 export function programBrief(
@@ -274,7 +301,9 @@ export function programBrief(
 ): BriefData {
   const duration = day.minutes ? `${day.minutes[0]}-${day.minutes[1]} min` : "";
   const routine = programDayTitle(day);
-  const finisherDay = extra.program?.days.find((d) => d.type === "short" && d.id !== day.id && d.blocks.length);
+  const finisherDay = extra.program?.days.find(
+    (d) => d.type === "short" && d.id !== day.id && d.blocks.length && !d.blocks[0].time_sec
+  );
   const beastRows = [
     ...programRows(day.blocks, library, { anchorExtraSets: 1, unavailable: extra.unavailable }),
     ...(day.type === "real" && finisherDay
@@ -285,7 +314,7 @@ export function programBrief(
         }))
       : []),
   ];
-  const quickRows = programRows(quickBlocks(day.blocks), library, { sets: 3, unavailable: extra.unavailable });
+  const quickRows = quickRowsOf(day, library, extra.unavailable);
   const longer = day.minutes ? `${day.minutes[1]}-${day.minutes[1] + 15} min` : "";
   return {
     date,
@@ -317,7 +346,7 @@ export function programBrief(
       minimum: {
         label: "Quick",
         meta: "the first lifts, 3 sets each",
-        duration: "15-20 min",
+        duration: day.minutes && day.minutes[0] < 15 ? `${day.minutes[0]} min` : "15-20 min",
         hevy_routine: routine,
         note: null,
         rows: quickRows,
@@ -348,6 +377,20 @@ export function quickBlocks<B extends { exercise?: string; superset?: string[] }
     lifts += b.superset?.length ?? (b.exercise ? 1 : 0);
   }
   return out;
+}
+
+/** One long stretch (a 20-minute row) is work by the clock, not by the set. */
+const LONG_SEC = 300;
+const QUICK_LONG_SEC = 600;
+
+/** Quick's rows: 3 sets of each lift; a long timed piece is done once, 10 minutes at most. */
+function quickRowsOf(day: ProgramDay, library: Map<string, LibEntry>, unavailable?: Set<string>): Row[] {
+  const blocks = quickBlocks(day.blocks).map((b) =>
+    b.time_sec && b.time_sec >= LONG_SEC
+      ? { ...b, sets: 1, time_sec: Math.min(b.time_sec, QUICK_LONG_SEC) }
+      : { ...b, sets: 3 }
+  );
+  return programRows(blocks, library, { unavailable });
 }
 
 /** The coach's alternate for a day, in the brief's shape, tagged as the coach's. */

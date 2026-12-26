@@ -42,7 +42,7 @@ export function workoutDay(brief: BriefData, dayNames: Record<string, string>): 
 export function dayTitle(brief: BriefData, variant: Variant | undefined, dayNames: Record<string, string>): string {
   if (variant?.hevy_routine) return variant.hevy_routine;
   const hay = `${variant?.meta ?? ""} ${variant?.note?.text ?? ""}`;
-  const m = /\bDay\s+([A-F])\b/.exec(hay);
+  const m = /\bDay\s+([A-Z])\b/.exec(hay);
   if (m && m[1] !== brief.day) {
     const name = dayNames[m[1]];
     return name ? `Day ${m[1]} — ${name}` : `Day ${m[1]}`;
@@ -64,14 +64,41 @@ export function shortDate(iso: string): string {
   return `${MONTHS[m - 1]} ${d}`;
 }
 
+/** "Day A — Push" -> "Push"; "Day F — Arms (optional)" -> "Arms". */
+function shortDayName(dayTitleText: string): string {
+  return dayTitleText
+    .replace(/^Day\s+[A-Z](\s+—\s+|$)/, "")
+    .replace(/\s*\([^)]*\)\s*$/, "")
+    .trim();
+}
+
+/** Beyond+ takes titles of 1 to 50 characters. */
+const VOLTRA_TITLE_MAX = 50;
+
 /**
- * The Beyond+ session title: the workout's date, "2026.09.28".
- *
- * One session per day, found on the device by date - the same convention as the
- * sessions already there. The program day is in Lift and the Hevy routine.
+ * The Beyond+ session title: the workout's date and what it trains, "2026.12.25-Push".
+ * Takes the day's title (dayTitle above); without a name, it's the date alone.
  */
-export function voltraTitle(date: string): string {
-  return date.replace(/-/g, ".");
+export function voltraTitle(date: string, dayTitleText = ""): string {
+  const name = shortDayName(dayTitleText);
+  const day = date.replace(/-/g, ".");
+  return (name ? `${day}-${name}` : day).slice(0, VOLTRA_TITLE_MAX).trim();
+}
+
+/**
+ * The session already on the device for this date, if Lift made it: today's title, the
+ * date alone (the title until 2026-12), or the date with another program day's name,
+ * after a change of mind. A session titled by hand ("2026.12.25-extra curls") is the
+ * athlete's own, so it never matches and is never overwritten.
+ */
+export function findVoltraSession<S extends { title: string }>(
+  sessions: S[],
+  date: string,
+  title: string,
+  dayNames: Record<string, string>
+): S | undefined {
+  const ours = new Set([voltraTitle(date), ...Object.values(dayNames).map((n) => voltraTitle(date, n))]);
+  return sessions.find((s) => s.title === title) ?? sessions.find((s) => ours.has(s.title));
 }
 
 /** Hevy routine title for today's workout. One routine, rewritten each day. */

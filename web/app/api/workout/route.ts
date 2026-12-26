@@ -116,7 +116,7 @@ async function handlePOST(req: NextRequest) {
 
       const [hevy, voltra] = await Promise.all([
         pushHevyRoutine(brief, variant, dayNames),
-        pushVoltraSession(brief, variant),
+        pushVoltraSession(brief, variant, dayNames),
       ]);
       return NextResponse.json({ ok: true, entry, hevy, voltra });
     }

@@ -16,11 +16,27 @@ export function dayLetter(title: string | undefined): string | null {
   return m ? m[1] : null;
 }
 
-/** Newest date each program day was trained, from Lift's own log and Hevy's titles. */
-export function lastTrainedByDay(workouts: WorkoutEntry[], hevy: DigestSession[], today: string) {
+/** The program days logged on each date: from Lift's own log, or Hevy's titles when Lift has none. */
+export function daysByDate(workouts: WorkoutEntry[], hevy: DigestSession[]): Record<string, string[]> {
+  const collect = (entries: Array<[string, string | undefined]>) => {
+    const out: Record<string, string[]> = {};
+    for (const [date, title] of entries) {
+      const letter = dayLetter(title);
+      if (letter) (out[date] ??= []).push(letter);
+    }
+    return out;
+  };
+  return { ...collect(hevy.map((s) => [s.date, s.title])), ...collect(workouts.map((w) => [w.date, w.day])) };
+}
+
+/**
+ * Newest date each program day was trained, from Lift's own log and Hevy's titles.
+ * `since` is the program's start: before it, the same letter was a different day.
+ */
+export function lastTrainedByDay(workouts: WorkoutEntry[], hevy: DigestSession[], today: string, since = "") {
   const out: Record<string, string> = {};
   const see = (letter: string | null, date: string) => {
-    if (letter && date <= today && (!out[letter] || date > out[letter])) out[letter] = date;
+    if (letter && date >= since && date <= today && (!out[letter] || date > out[letter])) out[letter] = date;
   };
   for (const w of workouts) see(dayLetter(w.day), w.date);
   for (const s of hevy) see(dayLetter(s.title), s.date);
