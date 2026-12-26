@@ -21,6 +21,7 @@ the variant controls. Never skip the `.md` — it is the part a human reads.
   "day_type": "short",
   "headline": "No Voltra today. Zero mount setup.",
   "voltra_mounts": [],
+  "deload": true,            // only when the coach made today lighter on purpose; else leave it out
   "variants": {
     "full":    { "label": "Full",       "meta": "15-20 min · as programmed", "duration": "15-20 min", "note": null, "rows": [...] },
     "beast":   { "label": "Beast mode", "meta": "60 min · promote to Day A", "duration": "55-65 min",

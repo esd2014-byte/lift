@@ -209,12 +209,12 @@ export function hevySets(e: DigestSession["exercises"][number]): LoggedSet[] {
 }
 
 /** The verdict from every earlier session of the same thing. `earlier` is oldest first. */
-function judge(sets: LoggedSet[], earlier: LoggedSet[][]): Verdict | null {
+function judge(sets: LoggedSet[], earlier: LoggedSet[][], lighter: boolean): Verdict | null {
   const best = earlier.reduce<number | null>((m, s) => {
     const e = bestE1rm(s);
     return e != null && (m == null || e > m) ? e : m;
   }, null);
-  return verdict(sets, earlier.at(-1) ?? null, best);
+  return verdict(sets, earlier.at(-1) ?? null, best, lighter);
 }
 
 /**
@@ -230,9 +230,14 @@ export function dayDetail(
   date: string,
   history?: { hevy: DigestSession[]; voltra: VoltraSession[] }
 ): DayDetail {
-  const pastHevy = [...(history?.hevy ?? hevy)].filter((s) => s.date < date).sort((a, b) => (a.date < b.date ? -1 : 1));
+  // A session planned light is no yardstick: the next one compares with the last full one.
+  const light = new Set(workouts.filter((w) => w.deload).map((w) => w.date));
+  const lighter = light.has(date);
+  const pastHevy = [...(history?.hevy ?? hevy)]
+    .filter((s) => s.date < date && !light.has(s.date))
+    .sort((a, b) => (a.date < b.date ? -1 : 1));
   const pastVoltra = [...(history?.voltra ?? voltra)]
-    .filter((s) => s.date < date)
+    .filter((s) => s.date < date && !light.has(s.date))
     .sort((a, b) => (a.date < b.date ? -1 : 1));
   const fixed = (source: "hevy" | "voltra", name: string) =>
     corrections.some((c) => c.date === date && c.source === source && c.exercise.toLowerCase() === name.toLowerCase());
@@ -254,7 +259,7 @@ export function dayDetail(
         sets,
         summary: !e.set_list,
         corrected: fixed("hevy", e.name),
-        verdict: judge(sets, earlier),
+        verdict: judge(sets, earlier, lighter),
       });
     }
   for (const s of v) {
@@ -289,7 +294,7 @@ export function dayDetail(
       sets,
       summary: !s.set_list,
       corrected: fixed("voltra", name),
-      verdict: earlier ? judge(sets, earlier) : null,
+      verdict: earlier ? judge(sets, earlier, lighter) : null,
     });
   }
 

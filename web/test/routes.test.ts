@@ -337,6 +337,15 @@ test("workout: start logs the variant; pushes report failure without breaking th
   assert.equal((r.json.voltra as { ok: boolean }).ok, false);
 });
 
+test("workout: a day the coach planned light is logged as one; the program's own day isn't", async () => {
+  const p = join(dir, `logs/briefs/${today}.json`);
+  writeFileSync(p, JSON.stringify({ ...JSON.parse(readFileSync(p, "utf8")), deload: true, alternates: {} }));
+  await call(workout, { action: "start", variant: "full", briefDate: today });
+  assert.equal(JSON.parse(file("logs/workouts.json")).at(-1).deload, true);
+  await call(workout, { action: "start", variant: "full", day: "B" });
+  assert.equal("deload" in JSON.parse(file("logs/workouts.json")).at(-1), false);
+});
+
 test("workout: end closes the running workout; ending again is a 409", async () => {
   await call(workout, { action: "start", variant: "minimum", briefDate: today });
   const r = await call(workout, { action: "end" });
