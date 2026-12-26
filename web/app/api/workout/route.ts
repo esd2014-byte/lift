@@ -11,7 +11,7 @@ import { pushHevyRoutine } from "@/lib/hevyRoutine";
 import { syncAll } from "@/lib/sync";
 import { closeUnended, end, parseLog, start, type WorkoutEntry } from "@/lib/workouts";
 import { STARTABLE, type BriefData } from "@/lib/types";
-import { checkBrief } from "@/lib/briefCheck";
+import { readDayBrief } from "@/lib/dayBrief";
 import { withGuessedLoads } from "@/lib/loadGuess";
 import { upsertJsonDay } from "@/lib/dailyLog";
 import { programBriefs } from "@/lib/programDay";
@@ -63,15 +63,14 @@ async function handlePOST(req: NextRequest) {
         // A program day other than the coach's pick: the coach's own version of it
         // when today's brief wrote one, otherwise built by rule from the program.
         const date = /^\d{4}-\d{2}-\d{2}$/.test(body.briefDate ?? "") ? body.briefDate! : today;
-        const [programRaw, libraryRaw, travelRaw, briefRaw, equipmentRaw, tripsRaw] = await Promise.all([
+        const [programRaw, libraryRaw, travelRaw, { brief: checked }, equipmentRaw, tripsRaw] = await Promise.all([
           readFile("program/current.yaml"),
           readFile("library/exercises.yaml"),
           readFile("program/travel.yaml"),
-          readFile(`logs/briefs/${date}.json`),
+          readDayBrief(date, today),
           readFile("gym/equipment.yaml"),
           readFile("logs/trips.json"),
         ]);
-        const checked = briefRaw ? checkBrief(JSON.parse(briefRaw)).brief : null;
         const unavailable = missingStations(readEquipment(equipmentRaw));
         const trip = activeTrip(parseTrips(tripsRaw), today);
         const plan = programBriefs(programRaw, libraryRaw, today, {
@@ -86,13 +85,12 @@ async function handlePOST(req: NextRequest) {
         dayNames = parseDayNames(programRaw);
       } else {
         const date = /^\d{4}-\d{2}-\d{2}$/.test(body.briefDate ?? "") ? body.briefDate! : today;
-        const [briefRaw, programRaw] = await Promise.all([
-          readFile(`logs/briefs/${date}.json`),
+        const [{ found, brief: checked }, programRaw] = await Promise.all([
+          readDayBrief(date, today),
           readFile("program/current.yaml"),
         ]);
-        if (!briefRaw) return NextResponse.json({ error: `no brief for ${date}` }, { status: 404 });
-        const { brief: checked } = checkBrief(JSON.parse(briefRaw));
-        brief = checked ? await withGuessedLoads(checked) : null;
+        if (!found) return NextResponse.json({ error: `no brief for ${date}` }, { status: 404 });
+        brief = checked ? await withGuessedLoads(checked, { anyRow: checked.source === "program" }) : null;
         if (!brief) return NextResponse.json({ error: `the brief for ${date} couldn't be read` }, { status: 422 });
         if (!brief.variants?.[variant]) return NextResponse.json({ error: "variant not in brief" }, { status: 400 });
         dayNames = parseDayNames(programRaw);

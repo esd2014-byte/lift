@@ -360,6 +360,41 @@ test("workout: an off-plan program day starts from the program, and the log says
   assert.equal((await call(workout, { action: "start", variant: "travel", day: "C" })).status, 200);
 });
 
+/** Dec 25 2026: the coach wrote the other days' workouts and left today's out. */
+function dropTodaysWorkout(day: string) {
+  const p = join(dir, `logs/briefs/${today}.json`);
+  const b = JSON.parse(readFileSync(p, "utf8"));
+  const alternates = { B: { day_name: "Pull", day_type: "real", headline: "Coach's Pull", variants: b.variants } };
+  delete b.variants;
+  writeFileSync(p, JSON.stringify({ ...b, day, day_type: "short", alternates }));
+}
+
+test("a brief with no workout for today: the page builds the day from the program", async () => {
+  dropTodaysWorkout("C");
+  const day = await loadDay();
+  assert.equal(day.briefData?.day, "C");
+  assert.equal(day.briefData?.source, "program");
+  assert.equal(day.stale, false);
+  assert.ok(day.briefData!.variants.full.rows.length > 0);
+  assert.match(day.briefData!.headline ?? "", /left today's workout out/);
+  assert.equal(day.programDays.B.source, "coach", "the coach's other days survive");
+});
+
+test("a brief with no workout for today: Start works and isn't off-plan", async () => {
+  dropTodaysWorkout("A");
+  const r = await call(workout, { action: "start", variant: "full", briefDate: today });
+  assert.equal(r.status, 200);
+  const log = JSON.parse(file("logs/workouts.json"));
+  assert.equal(log[0].day, "Day A — Push");
+  assert.equal(log[0].off_plan, undefined);
+});
+
+test("a brief with no workout and no such program day is still refused", async () => {
+  dropTodaysWorkout("Q");
+  assert.equal((await loadDay()).briefData, null);
+  assert.equal((await call(workout, { action: "start", variant: "full", briefDate: today })).status, 422);
+});
+
 test("workout: bad requests are refused", async () => {
   assert.equal((await call(workout, { action: "start", variant: "turbo" })).status, 400);
   assert.equal((await call(workout, { action: "start", variant: "full", briefDate: "2031-12-31" })).status, 404);

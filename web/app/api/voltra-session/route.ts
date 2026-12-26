@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { logged } from "@/lib/log";
 import { requireAuth } from "@/lib/guard";
-import { readFile } from "@/lib/store";
 import { todayISO } from "@/lib/date";
 import { pushVoltraSession } from "@/lib/voltraSession";
-import { checkBrief } from "@/lib/briefCheck";
+import { readDayBrief } from "@/lib/dayBrief";
 import { withGuessedLoads } from "@/lib/loadGuess";
 
 export const dynamic = "force-dynamic";
@@ -20,10 +19,9 @@ async function handlePOST(req: NextRequest) {
   if (denied) return denied;
   const { variant = "full", date } = (await req.json().catch(() => ({}))) as { variant?: string; date?: string };
   const day = date ?? todayISO();
-  const briefRaw = await readFile(`logs/briefs/${day}.json`);
-  if (!briefRaw) return NextResponse.json({ error: `no brief for ${day}` }, { status: 404 });
-  const { brief: checked } = checkBrief(JSON.parse(briefRaw));
-  const brief = checked ? await withGuessedLoads(checked) : null;
+  const { found, brief: checked } = await readDayBrief(day, todayISO());
+  if (!found) return NextResponse.json({ error: `no brief for ${day}` }, { status: 404 });
+  const brief = checked ? await withGuessedLoads(checked, { anyRow: checked.source === "program" }) : null;
   if (!brief) return NextResponse.json({ error: `the brief for ${day} couldn't be read` }, { status: 422 });
   const result = await pushVoltraSession(brief, variant);
   return NextResponse.json(result, { status: result.ok ? 200 : 500 });

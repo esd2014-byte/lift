@@ -134,6 +134,10 @@ const eq = (label, got, want) => {
   eq("problems reported", problems.length >= 2, true);
   eq("no date, no brief", B.checkBrief({ ...good, date: "yesterday" }).brief, null);
   eq("no usable variant, no brief", B.checkBrief({ ...good, variants: { full: { rows: [] } } }).brief, null);
+  const noWorkout = B.checkBrief({ ...good, variants: undefined, alternates: { B: { variants: good.variants } } });
+  eq("no workout: no brief, but the outline survives", [noWorkout.brief, noWorkout.outline.day], [null, good.day]);
+  eq("the outline keeps the other days", Object.keys(noWorkout.outline.alternates), ["B"]);
+  eq("no outline without a date", B.checkBrief({ ...good, date: "x", variants: {} }).outline, undefined);
   eq("not an object", B.checkBrief("hello").brief, null);
   eq(
     "a rest day with optional work is still a brief",

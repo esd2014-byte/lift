@@ -8,7 +8,8 @@ import { VARIANT_ORDER, type Alternate, type BriefData, type Row, type Variant }
  *
  * Lenient where it can be: a bad row or variant is dropped with a note, not the
  * whole brief. Strict where it must be: no date, day or usable variant means no
- * structured session, and the page falls back to the prose.
+ * brief. When only the workout is missing, `outline` carries the rest (day, date,
+ * alternates) so lib/dayBrief.ts can build the day from the program.
  */
 
 const str = (v: unknown, max: number): string | undefined =>
@@ -109,7 +110,12 @@ function alternates(raw: unknown, problems: string[]): Record<string, Alternate>
   return Object.keys(out).length ? out : undefined;
 }
 
-export function checkBrief(raw: unknown): { brief: BriefData | null; problems: string[] } {
+export function checkBrief(raw: unknown): {
+  brief: BriefData | null;
+  /** Set only when `brief` is null for want of a workout: everything but the variants. */
+  outline?: BriefData;
+  problems: string[];
+} {
   const problems: string[] = [];
   if (!raw || typeof raw !== "object") return { brief: null, problems: ["not a JSON object"] };
   const b = raw as Record<string, unknown>;
@@ -124,20 +130,18 @@ export function checkBrief(raw: unknown): { brief: BriefData | null; problems: s
   const vIn = (b.variants && typeof b.variants === "object" ? b.variants : {}) as Record<string, unknown>;
   const variants = variantsOf(vIn, problems, "", drills(b.warmup));
   if (!Object.keys(variants).length) problems.push("no usable variants");
-  if (!date || !day || !Object.keys(variants).length) return { brief: null, problems };
+  if (!date || !day) return { brief: null, problems };
 
-  return {
-    brief: {
-      date,
-      day,
-      day_name: str(b.day_name, 80) ?? (day === "rest" ? "Rest day" : `Day ${day}`),
-      day_type: b.day_type === "short" || b.day_type === "rest" ? b.day_type : "real",
-      ...(str(b.generated_at, 40) ? { generated_at: str(b.generated_at, 40) } : {}),
-      ...(str(b.headline, 300) ? { headline: str(b.headline, 300) } : {}),
-      injury_flag: str(b.injury_flag, 300) ?? null,
-      variants,
-      ...((alt) => (alt ? { alternates: alt } : {}))(alternates(b.alternates, problems)),
-    },
-    problems,
+  const brief: BriefData = {
+    date,
+    day,
+    day_name: str(b.day_name, 80) ?? (day === "rest" ? "Rest day" : `Day ${day}`),
+    day_type: b.day_type === "short" || b.day_type === "rest" ? b.day_type : "real",
+    ...(str(b.generated_at, 40) ? { generated_at: str(b.generated_at, 40) } : {}),
+    ...(str(b.headline, 300) ? { headline: str(b.headline, 300) } : {}),
+    injury_flag: str(b.injury_flag, 300) ?? null,
+    variants,
+    ...((alt) => (alt ? { alternates: alt } : {}))(alternates(b.alternates, problems)),
   };
+  return Object.keys(variants).length ? { brief, problems } : { brief: null, outline: brief, problems };
 }
