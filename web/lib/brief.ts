@@ -21,7 +21,7 @@ import { exerciseCards, tryItems, missingStations, readEquipment, type Equipment
 import { combine, e1rmSeries, historyPath } from "./history";
 import { CATALOG_PATH, TRY_PATH, type TryItem } from "./tryList";
 import { travelSwaps } from "./travelSwaps";
-import type { Swaps } from "./travel";
+import { atHome, type Swaps } from "./travel";
 import { plannedFor, type Planned } from "./planned";
 import { loggedDates } from "./recent";
 import { parseTrips, tripRestDays, type Trip } from "./trips";
@@ -202,6 +202,8 @@ export async function loadDay(): Promise<DayState> {
   // The last few sessions are judged against what they asked for. Start records that;
   // for a day it didn't, read that day's brief, which can be older than the week above.
   const workouts = parseLog(workoutsRaw);
+  // Progress and home weights leave out what was lifted on hotel equipment.
+  const home = { ...everything, hevy: atHome(everything.hevy, workouts) };
   const shown = loggedDates(fixed.hevy, fixed.voltra, workouts, today);
   const missing = shown.filter(
     (d) =>
@@ -312,14 +314,14 @@ export async function loadDay(): Promise<DayState> {
       .map((r) => r.split(","))
       .filter(([d, v]) => /^\d{4}-\d{2}-\d{2}$/.test(d ?? "") && Number(v) > 0)
       .map(([d, v]) => ({ date: d, lb: Number(v) })),
-    anchorSeries: ANCHORS.map((a) => anchorSeries(everything, a)),
+    anchorSeries: ANCHORS.map((a) => anchorSeries(home, a)),
     injuries: parseInjuries(files["logs/injuries.json"] ?? null),
     dayNotes: parseDayNotes(files["logs/day-notes.json"] ?? null),
     corrections,
     history: everything,
     gym: {
       equipment,
-      exercises: exerciseCards(files, everything),
+      exercises: exerciseCards(files, home),
       tryList: tryItems(files, everything.hevy),
     },
     voltraMaxLb: voltraMaxLb(files["gym/equipment.yaml"]),

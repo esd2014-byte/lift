@@ -1,7 +1,7 @@
 import { bestE1rm, verdict, type Verdict } from "./verdict";
 import type { DigestSession, LoggedSet, VoltraSession } from "./metrics";
 import { voltraName, type Correction } from "./corrections";
-import type { WorkoutEntry } from "./workouts";
+import { standing, type WorkoutEntry } from "./workouts";
 import type { Planned } from "./planned";
 import { wasTraveling } from "./travel";
 import type { DayNote } from "./dayNotes";
@@ -212,6 +212,8 @@ export function hevySets(e: DigestSession["exercises"][number]): LoggedSet[] {
 
 /** One earlier session of an exercise, and whether the coach had planned that day light. */
 type Earlier = { sets: LoggedSet[]; light: boolean };
+/** Corrections saved before this carry the sync's warm-up guesses, not his own marks. */
+const WARMUPS_SHOWN_RIGHT = "2026-12-29";
 /** What this session was up against. */
 type Asked = { lighter: boolean; away: boolean; planned: number | null };
 
@@ -245,9 +247,10 @@ export function dayDetail(
   history?: { hevy: DigestSession[]; voltra: VoltraSession[] },
   plan?: Planned[] | null
 ): DayDetail {
-  const onTrip = new Set(workouts.filter(wasTraveling).map((w) => w.date));
+  const stood = standing(workouts);
+  const onTrip = new Set(stood.filter(wasTraveling).map((w) => w.date));
   const away = onTrip.has(date);
-  const light = new Set(workouts.filter((w) => w.deload).map((w) => w.date));
+  const light = new Set(stood.filter((w) => w.deload).map((w) => w.date));
   const lighter = light.has(date);
   const pastHevy = [...(history?.hevy ?? hevy)]
     .filter((s) => s.date < date && !onTrip.has(s.date))
@@ -263,14 +266,26 @@ export function dayDetail(
 
   // Sets logged across the whole day: an exercise split in two entries is still one ask.
   const asks = new Map((plan ?? []).map((p) => [`${p.source}:${p.key}`, p]));
-  const askedOf = (key: string, elsewhere: number): Asked => {
+  /** `unsure`: warm-ups the sync only guessed. If they'd fill the gap, there's no telling. */
+  const askedOf = (key: string, elsewhere: number, done = 0, unsure = 0): Asked => {
     const p = asks.get(key);
-    return { lighter, away, planned: p ? Math.max(1, p.sets - elsewhere) : null };
+    const planned = p ? Math.max(1, p.sets - elsewhere) : null;
+    const known = planned === null || done >= planned || done + unsure < planned;
+    return { lighter, away, planned: known ? planned : null };
   };
   const working = (sets: LoggedSet[]) => sets.filter((s) => !s.warmup).length;
   /** The device can't mark a warm-up, so the sync guesses. At the programmed weight it was work. */
   const unguess = (sets: LoggedSet[], lb: number | undefined) =>
     lb == null ? sets : sets.map((s) => (s.warmup && s.lb != null && s.lb >= lb ? { ...s, warmup: undefined } : s));
+
+  const marked = (name: string) =>
+    corrections.some(
+      (c) =>
+        c.date === date &&
+        c.source === "voltra" &&
+        c.exercise.toLowerCase() === name.toLowerCase() &&
+        c.logged_at >= WARMUPS_SHOWN_RIGHT
+    );
 
   const exercises: DayExercise[] = [];
   for (const s of h)
@@ -314,7 +329,8 @@ export function dayDetail(
     // Only a session of one named movement can be compared: "Free exercises" could be anything.
     const idOf = (x: VoltraSession) => (!x.unnamed && x.action_ids?.length === 1 ? x.action_ids[0] : null);
     const id = idOf(s);
-    const lb = id == null ? undefined : asks.get(`voltra:${id}`)?.lb;
+    // A warm-up he marked himself stays one.
+    const lb = id == null || marked(name) ? undefined : asks.get(`voltra:${id}`)?.lb;
     const sets: LoggedSet[] = unguess(
       s.set_list ?? Array.from({ length: s.sets }, () => ({ lb: null, reps: perSet })),
       lb
@@ -347,7 +363,9 @@ export function dayDetail(
               `voltra:${id}`,
               v
                 .filter((x) => x !== s && !x.isometric && idOf(x) === id)
-                .reduce((n, x) => n + (x.set_list ? working(unguess(x.set_list, lb)) : x.sets), 0)
+                .reduce((n, x) => n + (x.set_list ? working(unguess(x.set_list, lb)) : x.sets), 0),
+              working(sets),
+              marked(name) ? 0 : sets.length - working(sets)
             )
           )
         : null,

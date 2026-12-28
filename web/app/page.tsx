@@ -26,6 +26,7 @@ import LastSession from "./LastSession";
 import Goal from "./Goal";
 import Gym from "./Gym";
 import { activeTrip } from "@/lib/trips";
+import { atHome } from "@/lib/travel";
 import { planDates } from "@/lib/programDay";
 import { dayDetail, daysByDate, lastTrainedByDay, loggedDates, noteDates, questions } from "@/lib/recent";
 import { workoutDay } from "@/lib/session";
@@ -99,7 +100,7 @@ export default async function Page() {
   // Lift knows which days a workout was started, and only the merge has the whole picture.
   // Plus the days the athlete said they trained, in a note, when nothing synced.
   const liftDates = [...trainedDates(state.workouts), ...noteTrainedDates(state.dayNotes)];
-  const merged = mergeSources(state.sessions, state.voltraSessions, liftDates);
+  const merged = mergeSources(atHome(state.sessions, state.workouts), state.voltraSessions, liftDates);
   const metrics = computeMetrics(merged, state.today, state.restDays);
   const brief = state.briefMarkdown ? briefParts(state.briefMarkdown) : null;
   const plan = state.plan

@@ -1,5 +1,7 @@
+import type { DigestSession } from "./metrics";
 import { isVoltraRow } from "./session";
 import type { BriefData, Row, Variant } from "./types";
+import { standing, type WorkoutEntry } from "./workouts";
 
 /**
  * Traveling is a switch, not a variant: the same workout at the same intensity, with the
@@ -41,3 +43,17 @@ export const travelBrief = (b: BriefData, swaps: Swaps): BriefData => ({
 
 /** Done away from home? Until 2026-12, Traveling was a variant of its own. */
 export const wasTraveling = (w: { variant: string; travel?: boolean }) => w.travel === true || w.variant === "travel";
+
+/**
+ * Hevy's log with the lifts done traveling left out, for anything that sets a home weight
+ * or charts progress: 140 lb on a hotel's stack says nothing about the cable at home. The
+ * session itself stays, because it was a training day.
+ */
+export function atHome(hevy: DigestSession[], workouts: WorkoutEntry[]): DigestSession[] {
+  const away = new Set(
+    standing(workouts)
+      .filter(wasTraveling)
+      .map((w) => w.date)
+  );
+  return away.size ? hevy.map((s) => (away.has(s.date) ? { ...s, exercises: [] } : s)) : hevy;
+}

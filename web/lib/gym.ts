@@ -5,6 +5,8 @@ import type { DigestSession, LoggedSet, VoltraSession } from "./metrics";
 import { hevySets } from "./recent";
 import { stationLabel } from "./programDay";
 import { e1rmSeries } from "./history";
+import { atHome } from "./travel";
+import { parseLog } from "./workouts";
 import { tryList, CATALOG_PATH, TRY_PATH, type TryItem } from "./tryList";
 import { LISTS, type Equipment, type ExerciseCard, type ListId } from "./gymShared";
 
@@ -271,7 +273,7 @@ export function exerciseCards(files: Files, all?: { hevy: DigestSession[]; voltr
       return [];
     }
   };
-  const hevy = history<DigestSession>("logs/hevy/recent.json");
+  const hevy = atHome(history<DigestSession>("logs/hevy/recent.json"), parseLog(files["logs/workouts.json"] ?? null));
   const voltra = history<VoltraSession>("logs/voltra/recent.json");
 
   const cards: ExerciseCard[] = [];

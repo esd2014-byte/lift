@@ -5,6 +5,9 @@ import { libraryIds, lookupId } from "./voltraSession";
 import type { BriefData, Row } from "./types";
 import { floor5, parseWeights, realWeight, type Weights } from "./weights";
 import { libraryEntries } from "./programDay";
+import { atHome } from "./travel";
+import { parseLog } from "./workouts";
+import { voltraMaxLb } from "./voltraLimits";
 import type { DigestSession, VoltraSession } from "./metrics";
 
 /**
@@ -47,7 +50,9 @@ export type GuessInputs = {
   estimateFrom: Record<string, { lift: string; ratio: number }>;
   /** Library id -> Hevy exercise title. */
   hevyTitles: Map<string, string>;
-  /** Hevy history, any order. */
+  /** The Voltra's single-cable ceiling: over it the doubler is on and the device at half. */
+  maxLb?: number;
+  /** Hevy history, any order, without the lifts done traveling. */
   sessions: DigestSession[];
   /** Voltra history, any order. */
   voltraSessions: VoltraSession[];
@@ -213,6 +218,7 @@ export const GUESS_PATHS = [
   "gym/equipment.yaml",
   "logs/hevy/recent.json",
   "logs/voltra/recent.json",
+  "logs/workouts.json",
 ] as const;
 
 /** Guess inputs from the data repo files in GUESS_PATHS. */
@@ -234,7 +240,8 @@ export function guessInputs(files: Record<string, string | null | undefined>): G
     voltraActions: mapping.actions ?? {},
     estimateFrom: mapping.estimate_from ?? {},
     hevyTitles: hevyTitles(files["scripts/hevy_mapping.yaml"] ?? null),
-    sessions: history<DigestSession>("logs/hevy/recent.json"),
+    sessions: atHome(history<DigestSession>("logs/hevy/recent.json"), parseLog(files["logs/workouts.json"] ?? null)),
+    maxLb: voltraMaxLb(files["gym/equipment.yaml"]),
     voltraSessions: history<VoltraSession>("logs/voltra/recent.json"),
     stations: new Map(
       [...libraryEntries(files["library/exercises.yaml"] ?? null)].flatMap(([id, e]) =>

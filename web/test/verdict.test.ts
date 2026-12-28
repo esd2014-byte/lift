@@ -9,7 +9,9 @@ import assert from "node:assert/strict";
 import { bestE1rm, verdict } from "@/lib/verdict";
 import { epley } from "@/lib/history";
 import { dayDetail } from "@/lib/recent";
-import { plannedFor } from "@/lib/planned";
+import { plannedFor, plannedSets } from "@/lib/planned";
+import { atHome } from "@/lib/travel";
+import { lastLogged } from "@/lib/loadGuess";
 import type { DigestSession, LoggedSet, VoltraSession } from "@/lib/metrics";
 
 const sets = (lb: number, reps: number, n = 3, extra: Partial<LoggedSet> = {}): LoggedSet[] =>
@@ -140,6 +142,10 @@ test("the plan comes from the workout, else from that day's brief, else nowhere"
     { source: "hevy", key: "x", sets: 1 },
   ]);
   assert.deepEqual(get([w, w]), [{ ...press, sets: 4 }], "started twice isn't twice the work");
+  const asked = (sets: number) => ({ ...w, planned: [{ ...press, source: "hevy" as const, sets }] });
+  assert.equal(get([asked(5), asked(3)])![0].sets, 3, "the last start of a day is the one he did");
+  assert.equal(get([w], ["Today: Day B — Pull"])![0].sets, 4);
+  assert.equal(get([w], ["Day A — Push"]), null, "did another day than he started");
   // Opened from Hevy without Start: the title says which day.
   assert.deepEqual(get([], ["Day A — Push"]), [
     { ...press, sets: 3 },
@@ -171,4 +177,35 @@ test("dayDetail: Voltra sets at the programmed weight were work, and a trip is n
   const away = { date: "2030-01-01", variant: "full", day: "Day A — Push", started_at: "", travel: true };
   assert.match(dayDetail([], voltra, [away], [], "2030-01-01").exercises[0].verdict!.text, /On the road/);
   assert.equal(dayDetail([], voltra, [away], [], "2030-01-05").exercises[0].verdict?.kind, "first");
+  // Started traveling by mistake, then again at home.
+  const home = { ...away, travel: undefined };
+  assert.equal(dayDetail([], voltra, [away, home], [], "2030-01-01").exercises[0].verdict?.kind, "first");
+
+  // A warm-up he marked himself stays one.
+  const mine = [
+    { date: "2030-01-05", source: "voltra" as const, exercise: "Cable Crunch", sets: [], logged_at: "2030-01-06" },
+  ];
+  const kept = dayDetail([], voltra, [], mine, "2030-01-05", undefined, plan).exercises[0];
+  assert.equal(kept.sets.filter((s) => s.warmup).length, 2);
+
+  // Done lighter than programmed and climbing: the "warm-ups" may be the missing sets.
+  const heavy = dayDetail([], voltra, [], [], "2030-01-05", undefined, [{ ...plan[0], lb: 80 }]).exercises[0];
+  assert.notEqual(heavy.verdict?.kind, "phoned");
+});
+
+test("the doubler halves what the device is set to, and the plan says so", () => {
+  const rows = [row("Voltra Crunch", "3 × 5", 300)] as never;
+  assert.equal(plannedSets(rows, { ...NAMES, maxLb: 250 })[0].lb, 150);
+});
+
+test("hotel weights stay out of home numbers, but the day still counts", () => {
+  const ex = (date: string, lb: number): DigestSession => ({
+    date,
+    title: "Day A",
+    exercises: [{ name: "Lat Pulldown (Cable)", sets: 3, top: { lb, reps: 10, rpe: null, seconds: null } }],
+  });
+  const trip = { date: "2030-01-05", variant: "full", day: "Day A — Push", started_at: "", travel: true };
+  const kept = atHome([ex("2030-01-01", 70), ex("2030-01-05", 140)], [trip]);
+  assert.equal(kept.length, 2);
+  assert.equal(lastLogged(kept, "Lat Pulldown (Cable)")?.lb, 70);
 });

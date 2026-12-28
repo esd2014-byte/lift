@@ -45,6 +45,14 @@ export function parseLog(raw: string | null): WorkoutEntry[] {
   }
 }
 
+/**
+ * The workouts that stand: ending one and starting the same program day again means the
+ * last start is what he did, so the earlier one says nothing about the session.
+ */
+export function standing(log: WorkoutEntry[]): WorkoutEntry[] {
+  return log.filter((w, i) => !log.some((x, j) => j > i && x.date === w.date && x.day === w.day));
+}
+
 /** The workout currently running, if any: the latest one never ended. */
 export function openWorkout(log: WorkoutEntry[]): WorkoutEntry | null {
   const open = log.filter((w) => !w.ended_at && !w.closed_unended);

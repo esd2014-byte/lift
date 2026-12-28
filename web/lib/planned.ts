@@ -1,9 +1,10 @@
 import { checkBrief } from "./briefCheck";
 import { dayLetter } from "./recent";
+import { cableSetting } from "./stations";
 import { isVoltraRow } from "./session";
 import type { Row } from "./types";
 import { lookupId, parseReps } from "./voltraSession";
-import type { WorkoutEntry } from "./workouts";
+import { standing, type WorkoutEntry } from "./workouts";
 
 /**
  * What a workout asked for, in the words the logs use, so a finished session is judged
@@ -14,7 +15,7 @@ export type Planned = {
   /** Hevy: the exercise title, lowercased. Voltra: the action id. */
   key: string;
   sets: number;
-  /** The programmed weight, when there was one. */
+  /** The programmed weight, when there was one. Voltra: as set on the device, half with the doubler. */
   lb?: number;
 };
 
@@ -22,6 +23,7 @@ export type PlanNames = {
   libraryIds: Map<string, string>;
   hevyTitles: Map<string, string>;
   voltraActions: Record<string, number>;
+  maxLb?: number;
 };
 
 export function plannedSets(rows: Row[], names: PlanNames): Planned[] {
@@ -37,12 +39,16 @@ export function plannedSets(rows: Row[], names: PlanNames): Planned[] {
     const { sets } = parseReps(r.reps);
     const same = out.find((p) => p.source === source && p.key === key);
     if (same) same.sets += sets;
-    else out.push({ source, key, sets, ...(typeof r.load_lb === "number" ? { lb: r.load_lb } : {}) });
+    else {
+      const lb =
+        typeof r.load_lb !== "number" ? null : voltra ? cableSetting(r.load_lb, names.maxLb).deviceLb : r.load_lb;
+      out.push({ source, key, sets, ...(lb === null ? {} : { lb }) });
+    }
   }
   return out;
 }
 
-/** Two workouts on one day: for each lift, the bigger ask. Restarting doesn't double it. */
+/** Two program days on one date: for each lift, the bigger ask. */
 function merge(plans: Planned[][]): Planned[] {
   const out = new Map<string, Planned>();
   for (const p of plans.flat()) {
@@ -76,15 +82,21 @@ export function plannedFor(
       ? brief?.alternates?.[letter ?? ""]?.variants[variant]?.rows
       : brief?.variants?.[variant]?.rows;
 
+  const workouts = standing(day.workouts);
+  const started = workouts.map((w) => dayLetter(w.day));
+  const logged = day.hevyTitles.map(dayLetter).filter(Boolean);
+  // Started one day in Lift, did another in Hevy: neither plan can be trusted.
+  if (workouts.length && logged.some((l) => !started.includes(l))) return null;
+
   const plans: Planned[][] = [];
-  for (const w of day.workouts) {
+  for (const w of workouts) {
     if (w.planned) plans.push(w.planned);
     else {
       const rows = rowsOf(dayLetter(w.day), w.variant, w.off_plan === true);
       if (rows) plans.push(plannedSets(rows, names));
     }
   }
-  if (!day.workouts.length)
+  if (!workouts.length)
     for (const t of day.hevyTitles) {
       const letter = dayLetter(t);
       const rows = letter ? rowsOf(letter, "full", letter !== brief?.day) : undefined;
