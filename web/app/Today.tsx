@@ -11,18 +11,12 @@ import { cableSetting, shortStation, voltraMount } from "@/lib/stations";
 import { warmupsFor } from "@/lib/warmups";
 import { SESSION_MAX_LB } from "@/lib/voltraLimits";
 import { STEPS } from "@/lib/variantSteps";
+import { travelBrief, wasTraveling, type Swaps } from "@/lib/travel";
 
 /** One tap for the usual reasons; the text box is for anything else. */
 const REST_REASONS = ["Travel", "Sick", "Sore", "No time", "Family"];
 
-const ORDER = ["full", "beast", "minimum", "travel", "shorter", "harder"] as const;
-/** What each variant means, when the brief doesn't say. */
-const FALLBACK_META: Record<string, string> = {
-  full: "the workout day as written",
-  beast: "more than planned",
-  minimum: "the first lifts, 3 sets each",
-  travel: "hotel gym or no kit",
-};
+const ORDER = ["full", "beast", "minimum", "shorter", "harder"] as const;
 
 type Push = { ok: boolean; title?: string; action?: string; error?: string; skipped?: string[]; note?: string };
 type Sync = { source: string; ok: boolean; error?: string };
@@ -44,6 +38,7 @@ export default function Today({
   programDays,
   activeInjuries,
   trip,
+  swaps,
   dayNames,
   today,
   stale,
@@ -57,8 +52,10 @@ export default function Today({
   programDays: Record<string, BriefData>;
   /** Titles of injuries still active, named when the coach's adjustments are skipped. */
   activeInjuries: string[];
-  /** The trip today falls in: Traveling is the default, converted for its hotel gym. */
-  trip?: { to: string; place?: string; gymName: string; planned: string | null } | null;
+  /** The trip today falls in: Traveling starts switched on. */
+  trip?: { to: string; place?: string; planned: string | null } | null;
+  /** The Hevy lift that stands in for each Voltra one while traveling. */
+  swaps: Swaps;
   dayNames: Record<string, string>;
   today: string;
   stale: boolean;
@@ -81,8 +78,11 @@ export default function Today({
       ? (Object.keys(programDays).find((id) => runningToday.day === programDays[id].variants.full.hevy_routine) ?? null)
       : null
   );
-  const data: BriefData = (pickedDay && programDays[pickedDay]) || brief;
-  const offPlan = data !== brief;
+  const home: BriefData = (pickedDay && programDays[pickedDay]) || brief;
+  const offPlan = home !== brief;
+  // Traveling is a switch on top of the day and the slider: it changes neither.
+  const [travel, setTravel] = useState(runningToday ? wasTraveling(runningToday) : Boolean(trip));
+  const data = travel ? travelBrief(home, swaps) : home;
   // A day the coach wrote out (the full days) vs one built by rule from the program.
   // Usually another day he picked; today's own when the coach left its workout out.
   const ruleBuilt = data.source === "program";
@@ -103,9 +103,8 @@ export default function Today({
 
   // Tapping a variant PREVIEWS it. Nothing is recorded until Start: a tap is
   // browsing, and the coach used to read every tap as a decision.
-  // Away from home, the session to show first is the one converted for the hotel.
   const [active, setActive] = useState<string>(
-    runningToday?.variant ?? (trip && keys.includes("travel") ? "travel" : keys[0]) ?? "full"
+    (runningToday?.variant === "travel" ? "full" : runningToday?.variant) ?? keys[0] ?? "full"
   );
   const [restOpen, setRestOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -146,7 +145,7 @@ export default function Today({
   const calibrating = (v?.rows ?? []).filter((r) => r.calibration).length;
   const voltraRows = (v?.rows ?? []).filter(isVoltraRow).length;
   const hevyRows = (v?.rows ?? []).length - voltraRows;
-  const hevyName = hevyTitle(day, active, v);
+  const hevyName = hevyTitle(day, active, v, travel);
   const voltraName = voltraRows ? voltraTitle(data.date, day) : null;
   const isRunning = phase === "running" || phase === "confirm-end" || phase === "ending";
 
@@ -172,6 +171,7 @@ export default function Today({
         variant: active,
         briefDate: brief.date,
         ...(offPlan ? { day: pickedDay } : {}),
+        ...(travel ? { travel: true } : {}),
       });
       setStartedAt(json.entry.started_at);
       setPushes({ hevy: json.hevy, voltra: json.voltra });
@@ -266,8 +266,7 @@ export default function Today({
           <b>
             Away{trip.place ? ` in ${trip.place}` : ""} until {weekday(trip.to)}
           </b>{" "}
-          · {trip.gymName}.{" "}
-          {trip.planned === "rest" ? "Today is a planned rest day." : trip.planned ? `Planned: ${trip.planned}.` : ""}{" "}
+          · {trip.planned === "rest" ? "Today is a planned rest day." : trip.planned ? `Planned: ${trip.planned}.` : ""}{" "}
           <a className="tap" href="#gym">
             Trip plan
           </a>
@@ -302,7 +301,10 @@ export default function Today({
         </div>
         <p className="session-title">{day}</p>
         <p className="variant-line">
-          <b>{restOpen ? variantName("rest") : stepName(active)}</b>
+          <b>
+            {restOpen ? variantName("rest") : stepName(active)}
+            {!restOpen && travel && " · Traveling"}
+          </b>
           {!restOpen && v?.duration && <> · {v.duration}</>}
         </p>
         {offPlan ? (
@@ -430,6 +432,7 @@ export default function Today({
               {phase !== "starting" && (
                 <span className="btnsub">
                   {stepName(active)}
+                  {travel && " · Traveling"}
                   {v.meta ? ` · ${v.meta}` : v.duration ? ` · ${v.duration}` : ""}
                 </span>
               )}
@@ -478,17 +481,20 @@ export default function Today({
             </div>
           )}
           <div className="variants" style={{ marginTop: 12 }}>
-            {keys.includes("travel") && (
-              <button
-                className="variant"
-                data-v="travel"
-                aria-pressed={!restOpen && active === "travel"}
-                onClick={() => pick("travel")}
-              >
-                <span className="vname">{variantName("travel")}</span>
-                <span className="vmeta">{data.variants.travel?.meta || FALLBACK_META.travel}</span>
-              </button>
-            )}
+            <button
+              className="variant"
+              data-v="travel"
+              aria-pressed={!restOpen && travel}
+              onClick={() => {
+                setTravel(restOpen || !travel);
+                setRestOpen(false);
+              }}
+            >
+              <span className="vname">Traveling</span>
+              <span className="vmeta">
+                {travel ? "on: no Voltra, everything in Hevy" : "swap the Voltra lifts for Hevy ones"}
+              </span>
+            </button>
             <button className="variant" data-v="rest" aria-pressed={restOpen} onClick={() => setRestOpen(true)}>
               <span className="vname">{variantName("rest")}</span>
               <span className="vmeta">can&apos;t train today: tell me why</span>
@@ -554,6 +560,12 @@ export default function Today({
       {!restOpen && v && (
         <div style={{ marginTop: 16 }}>
           {/* ---- the session ---- */}
+          {travel && (
+            <div className="callout accent" style={{ marginTop: 14 }}>
+              <b>Traveling: everything is in Hevy.</b> Missing the equipment for something? Replace it in Hevy and do
+              what you can. It won&apos;t count against you.
+            </div>
+          )}
           {ruleBuilt && activeInjuries.length > 0 && (
             <div className="callout warn" style={{ marginTop: 14 }}>
               No injury adjustments on this day. Go by feel: {activeInjuries.join("; ")}.

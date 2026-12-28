@@ -22,7 +22,7 @@ async function handlePOST(req: NextRequest) {
   const { variant = "full", date } = (await req.json().catch(() => ({}))) as { variant?: string; date?: string };
   const day = date ?? todayISO();
   const [{ found, brief: checked }, programRaw] = await Promise.all([
-    readDayBrief(day, todayISO()),
+    readDayBrief(day),
     readFile("program/current.yaml"),
   ]);
   if (!found) return NextResponse.json({ error: `no brief for ${day}` }, { status: 404 });

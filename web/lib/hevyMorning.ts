@@ -7,6 +7,8 @@ import { withGuessedLoads } from "./loadGuess";
 import { parseDayNames } from "./program";
 import { programBriefs } from "./programDay";
 import { readFile } from "./store";
+import { travelBrief } from "./travel";
+import { travelSwaps } from "./travelSwaps";
 import { activeTrip, parseTrips } from "./trips";
 import type { BriefData } from "./types";
 
@@ -19,13 +21,14 @@ import type { BriefData } from "./types";
  */
 export async function morningHevy(): Promise<{ ok: boolean; today?: HevyPushResult; days: HevyPushResult[] }> {
   const today = todayISO();
-  const [{ brief: checked }, md, programRaw, libraryRaw, travelRaw, equipmentRaw, tripsRaw, variantsRaw] =
+  const [{ brief: checked }, md, programRaw, libraryRaw, travelRaw, mappingRaw, equipmentRaw, tripsRaw, variantsRaw] =
     await Promise.all([
-      readDayBrief(today, today),
+      readDayBrief(today),
       readFile(`logs/briefs/${today}.md`),
       readFile("program/current.yaml"),
       readFile("library/exercises.yaml"),
       readFile("program/travel.yaml"),
+      readFile("scripts/hevy_mapping.yaml"),
       readFile("gym/equipment.yaml"),
       readFile("logs/trips.json"),
       readFile("logs/variants.json"),
@@ -43,22 +46,27 @@ export async function morningHevy(): Promise<{ ok: boolean; today?: HevyPushResu
 
   let todayResult: HevyPushResult | undefined;
   if (!started && checked?.variants.full) {
-    todayResult = await pushHevyRoutine(
-      await withGuessedLoads(checked, { anyRow: checked.source === "program" }),
-      "full",
-      dayNames,
-      assessment
+    const filled = await withGuessedLoads(checked, { anyRow: checked.source === "program" });
+    // On a planned trip the switch starts on, so the routine to open is the swapped one.
+    const away = activeTrip(parseTrips(tripsRaw), today) !== null;
+    const swaps = travelSwaps(
+      {
+        "program/travel.yaml": travelRaw,
+        "scripts/hevy_mapping.yaml": mappingRaw,
+        "library/exercises.yaml": libraryRaw,
+      },
+      [filled]
     );
+    todayResult = await pushHevyRoutine(away ? travelBrief(filled, swaps) : filled, "full", dayNames, assessment, away);
   }
 
-  // The base workouts: home gym, never the hotel. Today's day is the coach's brief
-  // itself unless a trip shaped it; the others are his alternates or the program.
+  // The base workouts, as done at home. Today's day is the coach's brief itself; the
+  // others are his alternates or the program.
   const plans = programBriefs(programRaw, libraryRaw, today, {
     brief: checked,
-    travelRaw,
     unavailable: missingStations(readEquipment(equipmentRaw)),
   });
-  if (checked && /^[A-Z]$/.test(checked.day) && !activeTrip(parseTrips(tripsRaw), today)) {
+  if (checked && /^[A-Z]$/.test(checked.day)) {
     plans[checked.day] = checked;
   }
   const days: Array<{ letter: string; name: string; brief: BriefData }> = [];

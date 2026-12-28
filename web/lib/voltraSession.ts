@@ -147,6 +147,7 @@ export async function pushVoltraSession(
     const ramped = rampRows(rows);
 
     for (const [index, row] of rows.entries()) {
+      if (row.hevy_title) continue; // traveling: this one is done in Hevy
       const exId = lookupId(byName, row.name);
       const actionId = exId ? mapping.actions[exId] : undefined;
       if (!actionId) {

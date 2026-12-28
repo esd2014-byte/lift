@@ -16,6 +16,8 @@ export type Row = {
   calibration?: import("./loadGuess").Calibration;
   /** Ramp-up sets before this lift: true or false from the brief; unset, lib/warmups.ts decides. */
   ramp?: boolean;
+  /** Set by the app when traveling: the exact Hevy exercise standing in for a Voltra lift. */
+  hevy_title?: string;
 };
 
 export type Variant = {
@@ -60,6 +62,6 @@ export type BriefData = {
   source?: "coach" | "program";
 };
 
-export const VARIANT_ORDER = ["full", "beast", "minimum", "travel"] as const;
+export const VARIANT_ORDER = ["full", "beast", "minimum"] as const;
 /** What a workout can start as: the brief's variants plus the slider's built steps (lib/variantSteps.ts). */
 export const STARTABLE = [...VARIANT_ORDER, "shorter", "harder"] as const;

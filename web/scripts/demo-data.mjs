@@ -324,7 +324,7 @@ writeFileSync(
   readFileSync(libPath, "utf8").replace(/(id: dead_bug,[\s\S]*?tolerance: untested)\}/, "$1, status: inactive}")
 );
 
-// A work trip in progress: today through four days out, a hotel with dumbbells.
+// A work trip in progress: today through four days out.
 const tripDays = ["A", "B", "C", "A", "B"];
 writeFileSync(
   join(out, "logs/trips.json"),
@@ -335,7 +335,6 @@ writeFileSync(
         from: daysAgo(0),
         to: daysAgo(-4),
         place: "Denver",
-        gym: { type: "db_only", db_max_lb: 50, kettlebells: false },
         days: tripDays.map((day, i) => ({ date: daysAgo(-i), day: i === 2 ? "rest" : day })),
         created_at: `${daysAgo(1)}T20:00:00.000Z`,
       },

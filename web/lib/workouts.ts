@@ -1,3 +1,5 @@
+import type { Planned } from "./planned";
+
 /**
  * The workout log Lift keeps itself: logs/workouts.json in the data repo.
  *
@@ -24,6 +26,10 @@ export type WorkoutEntry = {
   off_plan?: boolean;
   /** The coach wrote it lighter on purpose, so it isn't judged as a full session. */
   deload?: boolean;
+  /** Away from home: the Voltra lifts were swapped for Hevy ones, on whatever was there. */
+  travel?: boolean;
+  /** What it asked for, so the session is judged against its own plan (lib/planned.ts). */
+  planned?: Planned[];
 };
 
 /** Longer than this and the timer was left running, not trained through. */
@@ -37,6 +43,14 @@ export function parseLog(raw: string | null): WorkoutEntry[] {
   } catch {
     return [];
   }
+}
+
+/**
+ * The workouts that stand: ending one and starting the same program day again means the
+ * last start is what he did, so the earlier one says nothing about the session.
+ */
+export function standing(log: WorkoutEntry[]): WorkoutEntry[] {
+  return log.filter((w, i) => !log.some((x, j) => j > i && x.date === w.date && x.day === w.day));
 }
 
 /** The workout currently running, if any: the latest one never ended. */

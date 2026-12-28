@@ -26,7 +26,7 @@ const PATH = "logs/trips.json";
 /**
  * Plan a trip, change a day of it, or come home early.
  *
- *   create   {from, to, place?, gym: {type, db_max_lb?, kettlebells?}}
+ *   create   {from, to, place?}
  *            proposes a session per day: the rotation continues from where you are
  *   set_day  {id, date, day}   a program day letter, or "rest"
  *   end      {id}              back home: the trip ends yesterday (or disappears if

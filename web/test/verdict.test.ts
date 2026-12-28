@@ -9,7 +9,10 @@ import assert from "node:assert/strict";
 import { bestE1rm, verdict } from "@/lib/verdict";
 import { epley } from "@/lib/history";
 import { dayDetail } from "@/lib/recent";
-import type { DigestSession, LoggedSet } from "@/lib/metrics";
+import { plannedFor, plannedSets } from "@/lib/planned";
+import { atHome } from "@/lib/travel";
+import { lastLogged } from "@/lib/loadGuess";
+import type { DigestSession, LoggedSet, VoltraSession } from "@/lib/metrics";
 
 const sets = (lb: number, reps: number, n = 3, extra: Partial<LoggedSet> = {}): LoggedSet[] =>
   Array.from({ length: n }, () => ({ lb, reps, ...extra }));
@@ -33,9 +36,6 @@ test("verdicts: first, new best, up, on track, down, phoned in", () => {
   assert.equal(verdict(sets(62, 10), sets(60, 10), epley(70, 10))?.kind, "up");
   assert.equal(verdict(sets(60, 10), sets(60, 10), epley(70, 10))?.kind, "ontrack");
   assert.equal(verdict(sets(60, 8), sets(60, 10), epley(70, 10))?.kind, "down");
-  assert.equal(verdict(sets(50, 8), sets(60, 10), epley(70, 10))?.kind, "phoned");
-  assert.equal(verdict(sets(60, 10, 2), sets(60, 10, 4), epley(70, 10))?.kind, "phoned");
-  assert.equal(verdict(sets(60, 10, 3, { rpe: 6 }), sets(60, 10), epley(70, 10))?.kind, "phoned");
   // Bodyweight: reps against last time.
   assert.equal(verdict(sets(0, 12), sets(0, 10), null)?.kind, "up");
   // No working sets: nothing to say.
@@ -44,17 +44,39 @@ test("verdicts: first, new best, up, on track, down, phoned in", () => {
 
 test("a session planned light isn't phoned in, unless it fell short of that too", () => {
   const best = epley(70, 10);
-  const light = (now: LoggedSet[], before: LoggedSet[]) => verdict(now, before, best, true);
+  const light = (now: LoggedSet[], before: LoggedSet[]) => verdict(now, before, best, { lighter: true });
   assert.equal(light(sets(55, 10, 2), sets(60, 10, 4))?.kind, "ontrack");
   assert.equal(light(sets(20, 12, 2, { rpe: 6 }), sets(25, 12, 3))?.kind, "ontrack");
   assert.match(light(sets(55, 10, 2), sets(60, 10, 3))!.text, /^Lighter on purpose: 2 sets, 3 last time$/);
   assert.equal(light(sets(12, 15, 2), sets(12, 15, 3))?.kind, "ontrack", "high reps: judged per set");
   // Not on track: the weight fell by two thirds, which the reps alone would hide.
   assert.doesNotMatch(light(sets(15, 15, 2), sets(45, 15, 3))!.text, /on purpose/);
-  assert.equal(light(sets(55, 10, 1), sets(60, 10, 4))?.kind, "phoned", "one set of four");
-  assert.equal(light(sets(30, 10, 2), sets(60, 10, 3))?.kind, "phoned", "half the weight");
+  assert.doesNotMatch(light(sets(30, 10, 2), sets(60, 10, 3))!.text, /on purpose/, "half the weight");
   assert.equal(light(sets(80, 10, 2), sets(60, 10, 3))?.kind, "new");
-  assert.equal(verdict(sets(55, 10, 2), sets(60, 10, 4), best)?.kind, "phoned", "not planned light");
+});
+
+test("phoned in means less than was programmed, never less than last time", () => {
+  const best = epley(70, 10);
+  const of = (planned: number | null, now: LoggedSet[], before = sets(60, 10, 5)) =>
+    verdict(now, before, best, { planned });
+  // All of it done: lighter, easier or fewer sets than last time is what the day asked for.
+  assert.equal(of(3, sets(60, 10, 3))?.kind, "ontrack");
+  assert.equal(of(3, sets(60, 10, 3, { rpe: 6 }))?.kind, "ontrack");
+  assert.equal(of(3, sets(45, 10, 3))?.kind, "ontrack");
+  assert.match(of(3, sets(45, 10, 3))!.text, /^All 3 planned sets done\. 1RM ~60 vs ~80 last time$/);
+  // Short of it.
+  assert.match(of(3, sets(60, 10, 1))!.text, /^Phoned it in: 1 of 3 planned sets$/);
+  assert.equal(of(3, sets(45, 10, 2))?.kind, "phoned", "one short and much lighter");
+  assert.equal(of(3, sets(60, 10, 2, { rpe: 6 }))?.kind, "phoned", "one short and easy");
+  assert.equal(of(3, sets(60, 10, 2))?.kind, "ontrack", "one short at full weight");
+  assert.notEqual(of(3, sets(0, 10, 2), sets(0, 10, 3))?.kind, "phoned", "same reps a set");
+  // No plan known: say how it compares, accuse nobody.
+  assert.equal(of(null, sets(45, 10, 1))?.kind, "down");
+  // Away: whatever was there.
+  assert.match(
+    verdict(sets(20, 10, 2), sets(60, 10, 5), best, { away: true, planned: 4 })!.text,
+    /^On the road: 2 sets/
+  );
 });
 
 test("dayDetail: a light day is judged as one, and the next compares with the last full one", () => {
@@ -86,4 +108,104 @@ test("dayDetail: compares with the last earlier session from history", () => {
   assert.equal(d.exercises[0].verdict?.kind, "up"); // vs Jan 5, under the Jan 1 best
   const first = dayDetail(history.hevy, [], [], [], "2030-01-01", history);
   assert.equal(first.exercises[0].verdict?.kind, "first");
+});
+
+const NAMES = {
+  libraryIds: new Map([
+    ["db press", "db_press"],
+    ["voltra crunch", "crunch"],
+  ]),
+  hevyTitles: new Map([["db_press", "Bench Press (Dumbbell)"]]),
+  voltraActions: { crunch: 9 },
+};
+const row = (name: string, reps: string, load_lb?: number) => ({ name, reps, load_lb, rpe: 8, superset: null });
+const variants = (rows: unknown[]) => ({ full: { label: "", meta: "", duration: "", rows } });
+
+test("the plan comes from the workout, else from that day's brief, else nowhere", () => {
+  const brief = JSON.stringify({
+    date: "2030-01-05",
+    day: "B",
+    variants: variants([row("DB Press", "4 × 8")]),
+    alternates: {
+      A: { day_name: "Push", variants: variants([row("DB Press", "3 × 8"), row("Voltra Crunch", "2 × 15", 30)]) },
+    },
+  });
+  const w = { date: "2030-01-05", variant: "full", day: "Day B — Pull", started_at: "" };
+  const get = (
+    workouts: Parameters<typeof plannedFor>[0]["workouts"],
+    titles: string[] = [],
+    raw: string | null = brief
+  ) => plannedFor({ workouts, hevyTitles: titles }, raw, NAMES);
+  const press = { source: "hevy", key: "bench press (dumbbell)" };
+  assert.deepEqual(get([w]), [{ ...press, sets: 4 }]);
+  assert.deepEqual(get([{ ...w, planned: [{ source: "hevy", key: "x", sets: 1 }] }]), [
+    { source: "hevy", key: "x", sets: 1 },
+  ]);
+  assert.deepEqual(get([w, w]), [{ ...press, sets: 4 }], "started twice isn't twice the work");
+  const asked = (sets: number) => ({ ...w, planned: [{ ...press, source: "hevy" as const, sets }] });
+  assert.equal(get([asked(5), asked(3)])![0].sets, 3, "the last start of a day is the one he did");
+  assert.equal(get([w], ["Today: Day B — Pull"])![0].sets, 4);
+  assert.equal(get([w], ["Day A — Push"]), null, "did another day than he started");
+  // Opened from Hevy without Start: the title says which day.
+  assert.deepEqual(get([], ["Day A — Push"]), [
+    { ...press, sets: 3 },
+    { source: "voltra", key: "9", sets: 2, lb: 30 },
+  ]);
+  assert.equal(get([], ["Morning workout"]), null);
+  assert.equal(get([w], [], null), null);
+});
+
+test("dayDetail: Voltra sets at the programmed weight were work, and a trip is no yardstick", () => {
+  const crunch = (date: string, lbs: number[], warm: number): VoltraSession => ({
+    date,
+    actions: ["Cable Crunch"],
+    unnamed: false,
+    action_ids: [9],
+    sets: lbs.length - warm,
+    reps: 20,
+    avg_force_lb: null,
+    max_force_lb: null,
+    set_list: lbs.map((lb, i) => ({ lb, reps: 20, ...(i < warm ? { warmup: true } : {}) })),
+  });
+  // Climbing sets: the sync took the first two for warm-ups.
+  const voltra = [crunch("2030-01-01", [60, 60, 60], 0), crunch("2030-01-05", [30, 45, 55], 2)];
+  const plan = [{ source: "voltra" as const, key: "9", sets: 3, lb: 30 }];
+  const e = dayDetail([], voltra, [], [], "2030-01-05", undefined, plan).exercises[0];
+  assert.equal(e.sets.filter((s) => !s.warmup).length, 3);
+  assert.equal(e.verdict?.kind, "ontrack");
+
+  const away = { date: "2030-01-01", variant: "full", day: "Day A — Push", started_at: "", travel: true };
+  assert.match(dayDetail([], voltra, [away], [], "2030-01-01").exercises[0].verdict!.text, /On the road/);
+  assert.equal(dayDetail([], voltra, [away], [], "2030-01-05").exercises[0].verdict?.kind, "first");
+  // Started traveling by mistake, then again at home.
+  const home = { ...away, travel: undefined };
+  assert.equal(dayDetail([], voltra, [away, home], [], "2030-01-01").exercises[0].verdict?.kind, "first");
+
+  // A warm-up he marked himself stays one.
+  const mine = [
+    { date: "2030-01-05", source: "voltra" as const, exercise: "Cable Crunch", sets: [], logged_at: "2030-01-06" },
+  ];
+  const kept = dayDetail([], voltra, [], mine, "2030-01-05", undefined, plan).exercises[0];
+  assert.equal(kept.sets.filter((s) => s.warmup).length, 2);
+
+  // Done lighter than programmed and climbing: the "warm-ups" may be the missing sets.
+  const heavy = dayDetail([], voltra, [], [], "2030-01-05", undefined, [{ ...plan[0], lb: 80 }]).exercises[0];
+  assert.notEqual(heavy.verdict?.kind, "phoned");
+});
+
+test("the doubler halves what the device is set to, and the plan says so", () => {
+  const rows = [row("Voltra Crunch", "3 × 5", 300)] as never;
+  assert.equal(plannedSets(rows, { ...NAMES, maxLb: 250 })[0].lb, 150);
+});
+
+test("hotel weights stay out of home numbers, but the day still counts", () => {
+  const ex = (date: string, lb: number): DigestSession => ({
+    date,
+    title: "Day A",
+    exercises: [{ name: "Lat Pulldown (Cable)", sets: 3, top: { lb, reps: 10, rpe: null, seconds: null } }],
+  });
+  const trip = { date: "2030-01-05", variant: "full", day: "Day A — Push", started_at: "", travel: true };
+  const kept = atHome([ex("2030-01-01", 70), ex("2030-01-05", 140)], [trip]);
+  assert.equal(kept.length, 2);
+  assert.equal(lastLogged(kept, "Lat Pulldown (Cable)")?.lb, 70);
 });

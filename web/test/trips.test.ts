@@ -1,6 +1,6 @@
 /**
  * Trips: proposing a session per day, changing them, coming home early, and the
- * hotel conversion. Synthetic data only.
+ * Traveling switch. Synthetic data only.
  *
  *   npx tsx --test test/trips.test.ts
  */
@@ -17,7 +17,9 @@ import {
   setTripDay,
   tripRestDays,
 } from "@/lib/trips";
-import { programRows, travelRows, type ProgramDay } from "@/lib/programDay";
+import { programRows, type ProgramDay } from "@/lib/programDay";
+import { hevyTitle, isVoltraRow } from "@/lib/session";
+import { travelVariant } from "@/lib/travel";
 
 const ROT = ["A", "B", "C", "D", "E", "F"];
 
@@ -33,10 +35,9 @@ test("proposal: the rotation continues, with a rest every seventh day", () => {
 });
 
 test("trip lifecycle: add, overlap refused, change a day, home early", () => {
-  const input = { from: "2030-01-05", to: "2030-01-08", gym: { type: "db_only", db_max_lb: 50, kettlebells: true } };
+  const input = { from: "2030-01-05", to: "2030-01-08" };
   const a = addTrip(null, input, proposeDays(input.from, input.to, ROT, "A"), "now");
   assert.ok(a.text && a.trip);
-  assert.deepEqual(a.trip!.gym, { type: "db_only", db_max_lb: 50, kettlebells: true });
   assert.equal(addTrip(a.text, { ...input, from: "2030-01-08", to: "2030-01-10" }, [], "now").text, null);
 
   const changed = setTripDay(a.text, a.trip!.id, "2030-01-06", "rest")!;
@@ -58,10 +59,9 @@ test("trip lifecycle: add, overlap refused, change a day, home early", () => {
 });
 
 test("trip checks name the problem", () => {
-  const ok = { from: "2030-01-05", to: "2030-01-08", gym: { type: "full_gym" } };
+  const ok = { from: "2030-01-05", to: "2030-01-08" };
   assert.equal(checkTrip(ok, "2030-01-01"), null);
   assert.match(checkTrip({ ...ok, to: "2030-01-01" }, "2030-01-01")!, /ends before/);
-  assert.match(checkTrip({ ...ok, gym: { type: "spa" } }, "2030-01-01")!, /hotel gym/);
   assert.match(checkTrip({ ...ok, to: "2030-03-01" }, "2030-01-01")!, /up to/);
   assert.match(checkTrip(ok, "2030-02-01")!, /already over/);
 });
@@ -85,26 +85,31 @@ const DAY: ProgramDay = {
   ],
 };
 
-test("travel-only lifts stay out of home sessions; the hotel conversion says what to do", () => {
+test("travel-only lifts stay out of home sessions", () => {
   assert.deepEqual(
     programRows(DAY.blocks, LIB).map((r) => r.name),
     ["DB Press", "KB Swing", "Voltra Row"]
   );
-  const rows = travelRows(
-    DAY,
-    LIB,
-    { v_row: { db_only: "DB row" } },
-    { type: "db_only", db_max_lb: 50, kettlebells: false }
-  );
-  assert.deepEqual(
-    rows.map((r) => [r.name, r.note ?? ""]),
-    [
-      ["DB Press", "hotel dumbbells go to 50 lb"],
-      ["KB Swing", "no kettlebells: use a dumbbell"],
-      ["KB Snatch", "no kettlebells: use a dumbbell"],
-      ["DB row", "in place of Voltra Row"],
-    ]
-  );
-  const kb = travelRows(DAY, LIB, {}, { type: "full_gym", db_max_lb: null, kettlebells: true });
-  assert.equal(kb[2].note, undefined, "a hotel with kettlebells takes the snatch as written");
+});
+
+test("traveling swaps only the Voltra lifts, for Hevy ones with no weight", () => {
+  const v = {
+    label: "",
+    meta: "",
+    duration: "",
+    rows: [
+      { name: "DB Press", reps: "3 × 8-12", rpe: 8, load_lb: 50, superset: "A" },
+      { name: "Voltra Row", station: "Voltra @ platform", reps: "4 × 10-12", rpe: 8, load_lb: 90, superset: "A" },
+      { name: "Voltra Mystery Lift", station: "Voltra", reps: "2 × 10", rpe: 7, load_lb: 30 },
+    ],
+  };
+  const t = travelVariant(v, { "Voltra Row": "Seated Row (Cable)" });
+  assert.deepEqual(t.rows[0], v.rows[0], "a dumbbell lift stays as it was");
+  assert.equal(t.rows[1].name, "Seated Row (Cable)");
+  assert.equal(t.rows[1].reps, "4 × 10-12", "same sets and reps");
+  assert.equal(t.rows[1].superset, "A");
+  assert.equal(t.rows[1].load_lb, undefined);
+  assert.equal(t.rows[2].name, "Mystery Lift", "no swap known: the plain movement");
+  assert.equal(t.rows.some(isVoltraRow), false, 'not even one named "(Cable)"');
+  assert.equal(hevyTitle("Day A — Test", "harder", t, true), "Today: Day A — Test · Harder · Traveling");
 });
