@@ -22,13 +22,13 @@ import StrengthTest from "./StrengthTest";
 import Body from "./Body";
 import Today from "./Today";
 import Program from "./Program";
-import LastSession from "./LastSession";
+import SessionLog from "./SessionLog";
 import Goal from "./Goal";
 import Gym from "./Gym";
 import { activeTrip } from "@/lib/trips";
 import { atHome } from "@/lib/travel";
 import { planDates } from "@/lib/programDay";
-import { dayDetail, daysByDate, lastTrainedByDay, loggedDates, noteDates, questions } from "@/lib/recent";
+import { dayDetail, daysByDate, lastTrainedByDay, loggedDates, noteDates, questions, sessionDates } from "@/lib/recent";
 import { workoutDay } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -241,10 +241,10 @@ export default async function Page() {
             ),
           },
           {
-            id: "last",
-            label: "Last session",
+            id: "log",
+            label: "Session log",
             content: (
-              <LastSession
+              <SessionLog
                 days={loggedDates(state.sessions, state.voltraSessions, state.workouts, state.today).map((d) =>
                   dayDetail(
                     state.sessions,
@@ -256,6 +256,7 @@ export default async function Page() {
                     state.planned[d]
                   )
                 )}
+                dates={sessionDates(state.history.hevy, state.history.voltra, state.workouts, state.today)}
                 notes={state.dayNotes}
                 noteDates={noteDates(state.today)}
                 questions={questions(state.sessions, state.voltraSessions, state.workouts, state.dayNotes, state.today)}

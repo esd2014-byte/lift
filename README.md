@@ -135,7 +135,7 @@ web/                    Next.js app (App Router), API routes, crons
   lib/programDay.ts     program days and their rule-built variants
   lib/travel.ts         the Traveling switch: Voltra lifts swapped for Hevy ones
   lib/planned.ts        what a session asked for, to judge it by
-  lib/recent.ts         last session, last date per day, questions from the logs
+  lib/recent.ts         any session set by set, last date per day, questions from the logs
   lib/gym.ts            equipment and exercise-rotation edits that keep the YAML's comments
   lib/trips.ts          trips: proposed sessions per day, overrides, home early
   lib/markdown.ts       brief renderer (the trust boundary for model output)

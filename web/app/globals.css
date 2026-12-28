@@ -1555,6 +1555,7 @@ details.gymsec {
   opacity: 0.6;
 }
 .tripdays select,
+select.wideinput,
 input.wideinput,
 .gymfields input[type="date"] {
   width: 100%;
@@ -1571,7 +1572,7 @@ input.wideinput,
   grid-template-columns: 1fr 1fr;
 }
 
-/* Last session: every exercise from both apps, set by set, each one fixable. */
+/* Session log: every exercise from both apps, set by set, each one fixable. */
 .logged {
   list-style: none;
   margin: 8px 0 0;

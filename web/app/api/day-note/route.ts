@@ -3,14 +3,14 @@ import { logged } from "@/lib/log";
 import { publicMessage } from "@/lib/errors";
 import { requireAuth } from "@/lib/guard";
 import { updateFile } from "@/lib/store";
-import { todayISO } from "@/lib/date";
+import { isPastDate, todayISO } from "@/lib/date";
 import { addDayNote, MAX_NOTE_TEXT } from "@/lib/dayNotes";
 import { noteDates } from "@/lib/recent";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Tell the coach what actually happened on a day: today or one of the two before.
+ * Tell the coach what actually happened on a day: usually today, or any day before it.
  *
  * The morning routine reads these before the device digests, so a messy Beyond+
  * history ("three half-sessions of calibration") or unlogged work ("pushups last
@@ -31,12 +31,11 @@ async function handlePOST(req: NextRequest) {
     if (!text) return NextResponse.json({ error: "say what happened first" }, { status: 400 });
     if (text.length > MAX_NOTE_TEXT) return NextResponse.json({ error: "that's too long" }, { status: 400 });
     const today = todayISO();
-    const allowed = noteDates(today);
     // `when` is the older form of the same thing.
     const date =
-      body.date ?? (body.when === "yesterday" ? allowed[1] : body.when === "today" || !body.when ? today : "");
-    if (!allowed.includes(date)) {
-      return NextResponse.json({ error: "a note can only be for today or the two days before" }, { status: 400 });
+      body.date ?? (body.when === "yesterday" ? noteDates(today)[1] : body.when === "today" || !body.when ? today : "");
+    if (!isPastDate(date, today)) {
+      return NextResponse.json({ error: "a note can only be for today or a day before it" }, { status: 400 });
     }
     const question = typeof body.question === "string" ? body.question.trim().slice(0, 300) : "";
     const note = {
