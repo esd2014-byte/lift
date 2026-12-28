@@ -20,7 +20,11 @@ import { ANCHORS } from "./metrics";
 import { exerciseCards, tryItems, missingStations, readEquipment, type Equipment, type ExerciseCard } from "./gym";
 import { combine, e1rmSeries, historyPath } from "./history";
 import { CATALOG_PATH, TRY_PATH, type TryItem } from "./tryList";
-import { activeTrip, parseTrips, tripRestDays, type Trip } from "./trips";
+import { travelSwaps } from "./travelSwaps";
+import type { Swaps } from "./travel";
+import { plannedFor, type Planned } from "./planned";
+import { loggedDates } from "./recent";
+import { parseTrips, tripRestDays, type Trip } from "./trips";
 
 /**
  * Everything the home page needs, read from the repo.
@@ -77,6 +81,10 @@ export type DayState = {
   dayNotes: DayNote[];
   gym: { equipment: Equipment | null; exercises: ExerciseCard[]; tryList: TryItem[] };
   trips: Trip[];
+  /** Traveling: the Hevy lift that stands in for each Voltra one. */
+  travelSwaps: Swaps;
+  /** What each of the last few logged days asked for, by date (lib/planned.ts). */
+  planned: Record<string, Planned[] | null>;
   /** The athlete's fixes to the logs, already applied to `sessions` and `voltraSessions`. */
   corrections: Correction[];
   /** The Voltra's single-cable ceiling: above it the doubler is on and the device set to half. */
@@ -171,15 +179,11 @@ export async function loadDay(): Promise<DayState> {
   const briefDate = briefDates.find((d) => files[`logs/briefs/${d}.md`]) ?? null;
   const briefMarkdown = briefDate ? files[`logs/briefs/${briefDate}.md`] : null;
   // Model-written: checked and bounded before anything renders or pushes it.
-  const checked = briefDate
-    ? resolveBrief(parseJson<unknown>(files[`logs/briefs/${briefDate}.json`]), files, today)
-    : null;
+  const checked = briefDate ? resolveBrief(parseJson<unknown>(files[`logs/briefs/${briefDate}.json`]), files) : null;
   // Voltra rows without a load get a calibration guess from lift history.
   const guesses = guessInputs(files);
   const equipment = readEquipment(files["gym/equipment.yaml"] ?? null);
   const trips = parseTrips(files["logs/trips.json"] ?? null);
-  // On a trip, Traveling sessions are converted for that hotel's gym.
-  const trip = activeTrip(trips, today);
   const briefData = checked?.brief
     ? fillLoads(checked.brief, guesses, { anyRow: checked.brief.source === "program" })
     : null;
@@ -189,13 +193,42 @@ export async function loadDay(): Promise<DayState> {
     Object.entries(
       programBriefs(programRaw, files["library/exercises.yaml"] ?? null, today, {
         brief: briefData,
-        travelRaw: files["program/travel.yaml"] ?? null,
         unavailable: missingStations(equipment),
-        ...(trip ? { hotel: trip.gym } : {}),
       })
     ).map(([id, b]) => [id, fillLoads(b, guesses, { anyRow: b.source === "program" })])
   );
   if (checked?.problems.length) console.warn(`brief ${briefDate}: ${checked.problems.join("; ")}`);
+
+  // The last few sessions are judged against what they asked for. Start records that;
+  // for a day it didn't, read that day's brief, which can be older than the week above.
+  const workouts = parseLog(workoutsRaw);
+  const shown = loggedDates(fixed.hevy, fixed.voltra, workouts, today);
+  const missing = shown.filter(
+    (d) =>
+      !(`logs/briefs/${d}.json` in files) &&
+      !(workouts.some((w) => w.date === d) && workouts.every((w) => w.date !== d || w.planned))
+  );
+  const older = missing.length
+    ? (
+        await readMany(
+          missing.map((d) => `logs/briefs/${d}.json`),
+          []
+        )
+      ).files
+    : {};
+  const planned = Object.fromEntries(
+    shown.map((d) => [
+      d,
+      plannedFor(
+        {
+          workouts: workouts.filter((w) => w.date === d),
+          hevyTitles: fixed.hevy.filter((s) => s.date === d).map((s) => s.title),
+        },
+        files[`logs/briefs/${d}.json`] ?? older[`logs/briefs/${d}.json`],
+        guesses
+      ),
+    ])
+  );
 
   // Bodyweight: one row per day; a skipped day is recorded as "skip" so the app
   // can tell "not asked yet" from "asked and declined".
@@ -265,7 +298,7 @@ export async function loadDay(): Promise<DayState> {
     // A planned rest day on a trip is rest too, not a miss.
     restDays: [...(restLog ?? []).map((r) => r.date), ...tripRestDays(trips, today)],
     dayNames,
-    workouts: parseLog(workoutsRaw),
+    workouts,
     programDays,
     program,
     goals: parseGoals(files["athlete/profile.yaml"] ?? null),
@@ -291,6 +324,8 @@ export async function loadDay(): Promise<DayState> {
     },
     voltraMaxLb: voltraMaxLb(files["gym/equipment.yaml"]),
     trips,
+    travelSwaps: travelSwaps(files, [briefData, ...Object.values(programDays)]),
+    planned,
   };
 }
 

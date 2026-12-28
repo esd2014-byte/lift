@@ -1,13 +1,10 @@
-import type { Hotel, HotelGym } from "./programDay";
-
 /**
- * Trips: dates away from home, what the hotel gym has, and a proposed session for
- * each day. Stored as one JSON list in logs/trips.json.
+ * Trips: dates away from home and a proposed session for each day. Stored as one JSON list in logs/trips.json.
  *
  * The app proposes the days (the rotation simply continues, with a rest day every
  * seventh), the athlete overrides any of them, and the morning routine reads the
- * plan: on a trip day its pick is that day's planned session, converted to the hotel
- * gym. A planned rest day on a trip counts as rest, not a miss.
+ * plan: on a trip day its pick is that day's planned session. Traveling starts switched
+ * on while a trip lasts (lib/travel.ts). A planned rest day on a trip counts as rest, not a miss.
  *
  * Pure text in, text out: the route does the I/O.
  */
@@ -18,13 +15,11 @@ export type Trip = {
   from: string;
   to: string;
   place?: string;
-  gym: Hotel;
   /** One per date from `from` to `to`. `day` is a program day letter or "rest". */
   days: TripDay[];
   created_at: string;
 };
 
-export const HOTEL_TYPES: HotelGym[] = ["machines_cardio", "full_gym", "db_only", "bodyweight"];
 export const MAX_TRIP_DAYS = 31;
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -97,7 +92,6 @@ export type TripInput = {
   from: string;
   to: string;
   place?: string;
-  gym: { type: string; db_max_lb?: number | null; kettlebells?: boolean };
 };
 
 /** Why a trip can't be saved, in words, or null. */
@@ -106,9 +100,6 @@ export function checkTrip(t: TripInput, today: string): string | null {
   if (t.to < t.from) return "the trip ends before it starts";
   if (t.to < today) return "that trip is already over";
   if (datesBetween(t.from, t.to).length > MAX_TRIP_DAYS) return `trips are up to ${MAX_TRIP_DAYS} days`;
-  if (!HOTEL_TYPES.includes(t.gym?.type as HotelGym)) return "pick what the hotel gym has";
-  const max = t.gym.db_max_lb;
-  if (max != null && !(typeof max === "number" && max > 0 && max <= 200)) return "heaviest dumbbell must be a weight";
   if (t.place && t.place.length > 80) return "keep the place short";
   return null;
 }
@@ -124,11 +115,6 @@ export function addTrip(current: string | null, input: TripInput, days: TripDay[
     from: input.from,
     to: input.to,
     ...(input.place?.trim() ? { place: input.place.trim() } : {}),
-    gym: {
-      type: input.gym.type as HotelGym,
-      db_max_lb: input.gym.db_max_lb ?? null,
-      kettlebells: input.gym.kettlebells === true,
-    },
     days,
     created_at: now,
   };

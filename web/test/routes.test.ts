@@ -266,14 +266,13 @@ test("gym: equipment edits keep the file's comments, and bad ones are refused", 
 });
 
 // ---- trips --------------------------------------------------------------------------------
-test("trips: a trip from today starts at today's coach pick and converts Traveling for the hotel", async () => {
+test("trips: a trip from today starts at today's coach pick; nobody asks about the gym", async () => {
   const to = new Date(Date.parse(`${today}T12:00:00Z`) + 3 * 86400000).toISOString().slice(0, 10);
   const r = await call(trips, {
     action: "create",
     from: today,
     to,
     place: "Denver",
-    gym: { type: "db_only", db_max_lb: 50, kettlebells: false },
   });
   assert.equal(r.status, 200);
   const trip = r.json.trip as { id: string; days: Array<{ date: string; day: string }> };
@@ -282,7 +281,7 @@ test("trips: a trip from today starts at today's coach pick and converts Traveli
     trip.days.map((d) => d.day),
     ["A", "B", "C", "A"]
   );
-  const overlap = await call(trips, { action: "create", from: to, to, gym: { type: "bodyweight" } });
+  const overlap = await call(trips, { action: "create", from: to, to });
   assert.equal(overlap.status, 409);
 
   assert.equal((await call(trips, { action: "set_day", id: trip.id, date: today, day: "rest" })).status, 200);
@@ -290,13 +289,11 @@ test("trips: a trip from today starts at today's coach pick and converts Traveli
   const day = await loadDay();
   assert.equal(day.trips.length, 1);
   assert.ok(day.restDays.includes(today), "a planned rest day on a trip is rest");
-  assert.match(day.programDays.B.variants.travel.meta, /dumbbells only/);
 
   // Started today, so "back home" cancels it outright.
   assert.equal((await call(trips, { action: "end", id: trip.id })).status, 200);
   assert.deepEqual(JSON.parse(file("logs/trips.json")), []);
   assert.equal((await call(trips, { action: "end", id: "nope" })).status, 404);
-  assert.equal((await call(trips, { action: "create", from: today, to: today, gym: { type: "spa" } })).status, 400);
 });
 
 // ---- tolerance ratings ----------------------------------------------------------------
@@ -366,9 +363,38 @@ test("workout: an off-plan program day starts from the program, and the log says
   assert.equal(chosen.day, "Day B — Pull");
   assert.equal(chosen.off_plan, true);
   assert.equal((await call(workout, { action: "start", variant: "full", day: "Q" })).status, 404);
-  // A rule-built day has every variant.
   await call(workout, { action: "end" });
-  assert.equal((await call(workout, { action: "start", variant: "travel", day: "C" })).status, 200);
+  assert.equal((await call(workout, { action: "start", variant: "minimum", day: "C" })).status, 200);
+});
+
+test("workout: traveling keeps the intensity, puts everything in Hevy, and is logged", async () => {
+  await call(workout, { action: "start", variant: "beast", briefDate: today });
+  const home = JSON.parse(file("logs/workouts.json")).at(-1);
+  assert.equal("travel" in home, false);
+  assert.ok(home.planned.some((p: { source: string }) => p.source === "voltra"));
+
+  const r = await call(workout, { action: "start", variant: "beast", briefDate: today, travel: true });
+  assert.equal(r.status, 200);
+  assert.equal((r.json.voltra as { action?: string }).action, "none", "nothing goes to the Voltra");
+  const away = JSON.parse(file("logs/workouts.json")).at(-1);
+  assert.equal(away.variant, "beast");
+  assert.equal(away.travel, true);
+  assert.equal(JSON.parse(file("logs/variants.json"))[0].travel, true);
+  assert.ok(away.planned.every((p: { source: string }) => p.source === "hevy"));
+  const sets = (w: { planned: Array<{ sets: number }> }) => w.planned.reduce((n, p) => n + p.sets, 0);
+  assert.equal(sets(away), sets(home), "the same amount of work");
+
+  // A page from before the switch.
+  await call(workout, { action: "start", variant: "travel", briefDate: today });
+  const old = JSON.parse(file("logs/workouts.json")).at(-1);
+  assert.deepEqual([old.variant, old.travel], ["full", true]);
+});
+
+test("page data: the program's own swaps win, then the cable exercise already mapped", async () => {
+  const day = await loadDay();
+  assert.equal(day.travelSwaps["Cable Lat Pulldown"], "Pull Up");
+  assert.equal(day.travelSwaps["Cable Pushdown"], "Triceps Rope Pushdown");
+  assert.equal(day.travelSwaps["DB Bench Press"], undefined);
 });
 
 /** Dec 25 2026: the coach wrote the other days' workouts and left today's out. */
@@ -473,11 +499,10 @@ test("page data: every program day, with loads from history", async () => {
   // Dead Bug: no history, bodyweight - no invented number.
   assert.equal(pull.rows[2].load_lb, undefined);
   // Rule-built variants: Beast adds a set to anchors and the short day's opener; Quick
-  // keeps blocks from the top until there are two lifts; Traveling swaps to the hotel gym
-  // with no loads.
+  // keeps blocks from the top until there are two lifts; no Traveling, which is a switch.
   const push = day.programDays.A.variants;
   // No Shorter: Quick is only one set under the pick, so there's nothing between them.
-  assert.deepEqual(Object.keys(push), ["full", "beast", "minimum", "travel", "harder"]);
+  assert.deepEqual(Object.keys(push), ["full", "beast", "minimum", "harder"]);
   assert.equal(push.beast.rows[0].reps, "5 × 6-10");
   assert.match(push.beast.rows.at(-1)!.note ?? "", /finisher from Day C/);
   assert.deepEqual(
@@ -488,9 +513,6 @@ test("page data: every program day, with loads from history", async () => {
     ]
   );
   assert.ok(push.minimum.rows.length >= 2, "Quick is at least two lifts");
-  assert.equal(push.travel.rows[0].name, "Chest press machine");
-  assert.equal(push.travel.rows[0].load_lb, undefined);
-  assert.equal(push.travel.rows[1].name, "Cable Single-Arm Press", "no sub and not a Voltra lift: kept");
   assert.equal(day.programDays.C.variants.beast.rows.length, 1, "a short day has no finisher of its own");
   assert.equal(day.program?.meta.block, "reintroduction");
   assert.equal(day.goals?.primary?.statement, "Add a little muscle and stay lean.");
@@ -523,7 +545,7 @@ test("page data: the coach's alternate for a full day wins over the rule-built o
   const r = await call(workout, { action: "start", variant: "beast", day: "B", briefDate: today });
   assert.equal(r.status, 200);
   assert.equal(JSON.parse(file("logs/workouts.json"))[0].day, "Day B — Pull");
-  assert.equal((await call(workout, { action: "start", variant: "travel", day: "B" })).status, 400);
+  assert.equal((await call(workout, { action: "start", variant: "minimum", day: "B" })).status, 400);
 });
 
 test("page data: bodyweight, measurements and history come through", async () => {

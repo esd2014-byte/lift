@@ -157,8 +157,6 @@ type RowOpts = {
   anchorExtraSets?: number;
   sets?: number;
   unavailable?: Set<string>;
-  /** Away from home: `location: travel_only` lifts are allowed. */
-  away?: boolean;
 };
 
 /** One row per exercise, supersets lettered A, B, C in program order. */
@@ -182,7 +180,7 @@ function programItems(blocks: ProgramBlock[], library: Map<string, LibEntry>, op
       if (lib?.tolerance === "forbidden" || lib?.status === "inactive" || lib?.status === "retired") continue;
       if (lib?.station && opts.unavailable?.has(lib.station)) continue;
       // The basement can't take an overhead lockout (84 in ceiling).
-      if (lib?.location === "travel_only" && !opts.away) continue;
+      if (lib?.location === "travel_only") continue;
       const notes = [
         b.anchor ? "anchor" : "",
         b.droppable ? "drop it if short on time" : "",
@@ -205,79 +203,6 @@ function programItems(blocks: ProgramBlock[], library: Map<string, LibEntry>, op
   return rows;
 }
 
-/** The kind of hotel gym a Traveling session is converted for. */
-export type HotelGym = "machines_cardio" | "full_gym" | "db_only" | "bodyweight";
-export const HOTEL_GYMS: Record<HotelGym, string> = {
-  machines_cardio: "Machines + cardio",
-  full_gym: "Full gym",
-  db_only: "Dumbbells only",
-  bodyweight: "Bodyweight only",
-};
-
-/** What a hotel gym has: its kind, its heaviest dumbbell, and whether it has kettlebells. */
-export type Hotel = { type: HotelGym; db_max_lb: number | null; kettlebells: boolean };
-/** Until a trip says otherwise: the most common hotel gym. */
-export const DEFAULT_HOTEL: Hotel = { type: "machines_cardio", db_max_lb: null, kettlebells: false };
-
-/** program/travel.yaml: library id -> { hotel gym type -> substitute }. */
-export function parseTravel(raw: string | null): Record<string, Partial<Record<HotelGym, string>>> {
-  try {
-    const doc = (parse(raw ?? "") ?? {}) as { substitution_map?: Record<string, Partial<Record<HotelGym, string>>> };
-    return doc.substitution_map ?? {};
-  } catch {
-    return {};
-  }
-}
-
-const HOTEL_HINT: Record<HotelGym, string> = {
-  machines_cardio: "the nearest machine or cable station",
-  full_gym: "the barbell or cable version",
-  db_only: "a dumbbell version",
-  bodyweight: "a bodyweight or band version",
-};
-
-/**
- * A program day converted for a hotel gym. Lifts with a mapped substitute take it;
- * other Voltra lifts become the plain movement, done on whatever the hotel has;
- * dumbbell and kettlebell lifts say what to do when the hotel can't match them. No
- * loads: different equipment, so the first set finds the weight.
- */
-export function travelRows(
-  day: ProgramDay,
-  library: Map<string, LibEntry>,
-  travel: Record<string, Partial<Record<HotelGym, string>>>,
-  hotel: Hotel = DEFAULT_HOTEL
-): Row[] {
-  return programItems(day.blocks, library, { away: true }).map(({ id, row: r }) => {
-    const station = library.get(id)?.station ?? "";
-    const sub = travel[id]?.[hotel.type];
-    const voltra = /voltra/i.test(`${r.name} ${station}`);
-    const dumbbell = station === "nuobell" || station === "small_db";
-    const hints = [
-      dumbbell && hotel.type === "bodyweight" ? `no dumbbells: use ${HOTEL_HINT.bodyweight}` : "",
-      dumbbell && hotel.db_max_lb && hotel.type !== "bodyweight" ? `hotel dumbbells go to ${hotel.db_max_lb} lb` : "",
-      station === "kettlebell" && !hotel.kettlebells ? "no kettlebells: use a dumbbell" : "",
-    ].filter(Boolean);
-    if (!sub && !voltra) {
-      return {
-        ...r,
-        load_lb: undefined,
-        ...(hints.length ? { note: [...hints, r.note].filter(Boolean).join(" · ") } : {}),
-      };
-    }
-    const name = sub
-      ? sub.replace(/\s*-\s*PREFERRED.*$/i, "").replace(/^./, (c) => c.toUpperCase())
-      : r.name.replace(/^Voltra\s+/i, "");
-    return {
-      ...r,
-      name,
-      station: "Hotel gym",
-      load_lb: undefined,
-      note: [sub ? `in place of ${r.name}` : `use ${HOTEL_HINT[hotel.type]}`, r.note].filter(Boolean).join(" · "),
-    };
-  });
-}
-
 /**
  * A program day in the brief's own shape, with every variant built by rule, so
  * Today, Hevy and Beyond+ handle it unchanged. Used for the short days, and for any
@@ -285,7 +210,6 @@ export function travelRows(
  *   As planned  the program as written
  *   Beast mode  +1 set on the anchors, everything kept, plus a short day's opener
  *   Quick       the first lifts, 3 sets
- *   Traveling   converted for a hotel gym (program/travel.yaml)
  */
 export function programBrief(
   day: ProgramDay,
@@ -293,8 +217,6 @@ export function programBrief(
   date: string,
   extra: {
     program?: Program | null;
-    travel?: Record<string, Partial<Record<HotelGym, string>>>;
-    hotel?: Hotel;
     /** Home stations the gym can't serve right now (lib/gym.ts missingStations). */
     unavailable?: Set<string>;
   } = {}
@@ -350,14 +272,6 @@ export function programBrief(
         hevy_routine: routine,
         note: null,
         rows: quickRows,
-      },
-      travel: {
-        label: "Traveling",
-        meta: `converted for ${extra.hotel ? HOTEL_GYMS[extra.hotel.type].toLowerCase() : "a hotel gym"}`,
-        duration,
-        hevy_routine: routine,
-        note: null,
-        rows: travelRows(day, library, extra.travel ?? {}, extra.hotel),
       },
     },
   };
@@ -421,21 +335,13 @@ export function programBriefs(
   programRaw: string | null,
   libraryRaw: string | null,
   date: string,
-  {
-    brief = null,
-    travelRaw = null,
-    unavailable,
-    hotel,
-  }: { brief?: BriefData | null; travelRaw?: string | null; unavailable?: Set<string>; hotel?: Hotel } = {}
+  { brief = null, unavailable }: { brief?: BriefData | null; unavailable?: Set<string> } = {}
 ) {
   const program = parseProgram(programRaw);
   const library = libraryEntries(libraryRaw);
-  const travel = parseTravel(travelRaw);
   const out: Record<string, BriefData> = {};
   for (const day of program?.days ?? []) {
-    const b =
-      (brief && coachBrief(brief, day.id, day)) ??
-      programBrief(day, library, date, { program, travel, unavailable, hotel });
+    const b = (brief && coachBrief(brief, day.id, day)) ?? programBrief(day, library, date, { program, unavailable });
     out[day.id] = { ...b, variants: withSteps(b.variants) };
   }
   return out;

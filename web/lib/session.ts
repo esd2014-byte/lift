@@ -19,7 +19,7 @@ export const VARIANT_NAMES: Record<string, string> = {
   minimum: "Quick",
   shorter: "Shorter",
   harder: "Harder",
-  travel: "Traveling",
+  travel: "Traveling", // a variant of its own until 2026-12; now a switch (lib/travel.ts)
   rest: "Rest day",
 };
 
@@ -53,6 +53,7 @@ export function dayTitle(brief: BriefData, variant: Variant | undefined, dayName
 
 /** Cable work is logged on the device; everything else in Hevy. The platform is the Voltra's travel platform. */
 export function isVoltraRow(row: Row): boolean {
+  if (row.hevy_title) return false;
   return /voltra|cable|platform/i.test(`${row.name} ${row.station ?? ""}`);
 }
 
@@ -102,7 +103,12 @@ export function findVoltraSession<S extends { title: string }>(
 }
 
 /** Hevy routine title for today's workout. One routine, rewritten each day. */
-export function hevyTitle(dayTitleText: string, variantKey: string, variant: Variant | undefined): string {
-  const suffix = variantKey !== "full" && variant ? ` · ${variantName(variantKey)}` : "";
+export function hevyTitle(
+  dayTitleText: string,
+  variantKey: string,
+  variant: Variant | undefined,
+  travel = false
+): string {
+  const suffix = `${variantKey !== "full" && variant ? ` · ${variantName(variantKey)}` : ""}${travel ? " · Traveling" : ""}`;
   return `Today: ${dayTitleText}${suffix}`;
 }

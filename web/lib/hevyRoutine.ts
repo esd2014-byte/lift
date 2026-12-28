@@ -166,7 +166,7 @@ export function buildExercises(input: BuildInput): { exercises: RoutineExercise[
   const ramped = rampRows(input.rows);
   for (const row of iron) {
     const libId = lookupId(input.libraryIds, row.name);
-    const title = libId ? input.hevyTitles.get(libId) : undefined;
+    const title = row.hevy_title ?? (libId ? input.hevyTitles.get(libId) : undefined);
     const templateId = title ? input.templateIds.get(title.toLowerCase()) : undefined;
     if (!templateId) {
       skipped.push(row.name);
@@ -316,7 +316,7 @@ async function routineFor(
     ...drillSpecs.map((d) => d.title),
     ...variant.rows
       .filter((r) => !isVoltraRow(r))
-      .map((r) => ctx.titles.get(lookupId(ctx.ids, r.name) ?? ""))
+      .map((r) => r.hevy_title ?? ctx.titles.get(lookupId(ctx.ids, r.name) ?? ""))
       .filter((t): t is string => Boolean(t)),
   ];
   try {
@@ -369,7 +369,9 @@ export async function pushHevyRoutine(
   variantKey: string,
   dayNames: Record<string, string>,
   /** The routine notes' progress line; read from the day's brief when left out. */
-  assessment?: string
+  assessment?: string,
+  /** Away from home: the title says so, and the Voltra rows are already swapped. */
+  travel = false
 ): Promise<HevyPushResult> {
   try {
     const variant = brief.variants?.[variantKey];
@@ -379,7 +381,7 @@ export async function pushHevyRoutine(
       assessment === undefined ? readFile(`logs/briefs/${brief.date}.md`) : Promise.resolve(null),
     ]);
     const day = dayTitle(brief, variant, dayNames);
-    const title = hevyTitle(day, variantKey, variant);
+    const title = hevyTitle(day, variantKey, variant, travel);
     const built = await routineFor(
       ctx,
       brief,

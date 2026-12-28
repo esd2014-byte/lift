@@ -2,6 +2,8 @@ import { bestE1rm, verdict, type Verdict } from "./verdict";
 import type { DigestSession, LoggedSet, VoltraSession } from "./metrics";
 import { voltraName, type Correction } from "./corrections";
 import type { WorkoutEntry } from "./workouts";
+import type { Planned } from "./planned";
+import { wasTraveling } from "./travel";
 import type { DayNote } from "./dayNotes";
 
 /**
@@ -210,25 +212,29 @@ export function hevySets(e: DigestSession["exercises"][number]): LoggedSet[] {
 
 /** One earlier session of an exercise, and whether the coach had planned that day light. */
 type Earlier = { sets: LoggedSet[]; light: boolean };
+/** What this session was up against. */
+type Asked = { lighter: boolean; away: boolean; planned: number | null };
 
 /**
  * The verdict from every earlier session of the same thing. `earlier` is oldest first.
  * A light session still counts toward the best, but the comparison is with the last full
  * one, unless light ones are all there is.
  */
-function judge(sets: LoggedSet[], earlier: Earlier[], lighter: boolean): Verdict | null {
+function judge(sets: LoggedSet[], earlier: Earlier[], asked: Asked): Verdict | null {
   const best = earlier.reduce<number | null>((m, s) => {
     const e = bestE1rm(s.sets);
     return e != null && (m == null || e > m) ? e : m;
   }, null);
   const previous = earlier.filter((s) => !s.light).at(-1) ?? earlier.at(-1);
-  return verdict(sets, previous?.sets ?? null, best, lighter);
+  return verdict(sets, previous?.sets ?? null, best, asked);
 }
 
 /**
  * Everything logged on a day, across Hevy and the Voltra, set by set, each with a
  * verdict. `history` (archive plus recent) is what the verdicts compare against;
- * without it, the sessions passed in.
+ * without it, the sessions passed in. `plan` is what the day asked for; without it,
+ * nothing is said about missed sets. Sessions done traveling are left out of the
+ * comparisons at home: a hotel's 100 lb isn't the home gym's.
  */
 export function dayDetail(
   hevy: DigestSession[],
@@ -236,19 +242,35 @@ export function dayDetail(
   workouts: WorkoutEntry[],
   corrections: Correction[],
   date: string,
-  history?: { hevy: DigestSession[]; voltra: VoltraSession[] }
+  history?: { hevy: DigestSession[]; voltra: VoltraSession[] },
+  plan?: Planned[] | null
 ): DayDetail {
+  const onTrip = new Set(workouts.filter(wasTraveling).map((w) => w.date));
+  const away = onTrip.has(date);
   const light = new Set(workouts.filter((w) => w.deload).map((w) => w.date));
   const lighter = light.has(date);
-  const pastHevy = [...(history?.hevy ?? hevy)].filter((s) => s.date < date).sort((a, b) => (a.date < b.date ? -1 : 1));
+  const pastHevy = [...(history?.hevy ?? hevy)]
+    .filter((s) => s.date < date && !onTrip.has(s.date))
+    .sort((a, b) => (a.date < b.date ? -1 : 1));
   const pastVoltra = [...(history?.voltra ?? voltra)]
-    .filter((s) => s.date < date)
+    .filter((s) => s.date < date && !onTrip.has(s.date))
     .sort((a, b) => (a.date < b.date ? -1 : 1));
   const fixed = (source: "hevy" | "voltra", name: string) =>
     corrections.some((c) => c.date === date && c.source === source && c.exercise.toLowerCase() === name.toLowerCase());
   const h = hevy.filter((s) => s.date === date);
   const v = voltra.filter((s) => s.date === date);
   const w = workouts.filter((x) => x.date === date);
+
+  // Sets logged across the whole day: an exercise split in two entries is still one ask.
+  const asks = new Map((plan ?? []).map((p) => [`${p.source}:${p.key}`, p]));
+  const askedOf = (key: string, elsewhere: number): Asked => {
+    const p = asks.get(key);
+    return { lighter, away, planned: p ? Math.max(1, p.sets - elsewhere) : null };
+  };
+  const working = (sets: LoggedSet[]) => sets.filter((s) => !s.warmup).length;
+  /** The device can't mark a warm-up, so the sync guesses. At the programmed weight it was work. */
+  const unguess = (sets: LoggedSet[], lb: number | undefined) =>
+    lb == null ? sets : sets.map((s) => (s.warmup && s.lb != null && s.lb >= lb ? { ...s, warmup: undefined } : s));
 
   const exercises: DayExercise[] = [];
   for (const s of h)
@@ -266,7 +288,17 @@ export function dayDetail(
         sets,
         summary: !e.set_list,
         corrected: fixed("hevy", e.name),
-        verdict: judge(sets, earlier, lighter),
+        verdict: judge(
+          sets,
+          earlier,
+          askedOf(
+            `hevy:${want}`,
+            h
+              .flatMap((x) => x.exercises ?? [])
+              .filter((x) => x !== e && x.name.toLowerCase() === want)
+              .reduce((n, x) => n + working(hevySets(x)), 0)
+          )
+        ),
       });
     }
   for (const s of v) {
@@ -279,9 +311,14 @@ export function dayDetail(
     }
     const name = voltraName(s);
     const perSet = Math.max(1, Math.round(s.reps / Math.max(1, s.sets)));
-    const sets: LoggedSet[] = s.set_list ?? Array.from({ length: s.sets }, () => ({ lb: null, reps: perSet }));
     // Only a session of one named movement can be compared: "Free exercises" could be anything.
-    const id = !s.unnamed && s.action_ids?.length === 1 ? s.action_ids[0] : null;
+    const idOf = (x: VoltraSession) => (!x.unnamed && x.action_ids?.length === 1 ? x.action_ids[0] : null);
+    const id = idOf(s);
+    const lb = id == null ? undefined : asks.get(`voltra:${id}`)?.lb;
+    const sets: LoggedSet[] = unguess(
+      s.set_list ?? Array.from({ length: s.sets }, () => ({ lb: null, reps: perSet })),
+      lb
+    );
     const earlier =
       id == null
         ? null
@@ -302,7 +339,18 @@ export function dayDetail(
       sets,
       summary: !s.set_list,
       corrected: fixed("voltra", name),
-      verdict: earlier ? judge(sets, earlier, lighter) : null,
+      verdict: earlier
+        ? judge(
+            sets,
+            earlier,
+            askedOf(
+              `voltra:${id}`,
+              v
+                .filter((x) => x !== s && !x.isometric && idOf(x) === id)
+                .reduce((n, x) => n + (x.set_list ? working(unguess(x.set_list, lb)) : x.sets), 0)
+            )
+          )
+        : null,
     });
   }
 

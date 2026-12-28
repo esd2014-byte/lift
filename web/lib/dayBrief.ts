@@ -2,7 +2,6 @@ import { checkBrief } from "./briefCheck";
 import { missingStations, readEquipment } from "./gym";
 import { programBriefs } from "./programDay";
 import { readMany } from "./store";
-import { activeTrip, parseTrips } from "./trips";
 import type { BriefData } from "./types";
 
 /**
@@ -14,30 +13,20 @@ import type { BriefData } from "./types";
  * The page, Start, the Voltra push and the morning Hevy routines all go through here,
  * so they can't disagree about what today is.
  */
-export const DAY_BRIEF_PATHS = [
-  "program/current.yaml",
-  "library/exercises.yaml",
-  "program/travel.yaml",
-  "gym/equipment.yaml",
-  "logs/trips.json",
-];
+export const DAY_BRIEF_PATHS = ["program/current.yaml", "library/exercises.yaml", "gym/equipment.yaml"];
 
 export function resolveBrief(
   raw: unknown,
-  files: Record<string, string | null | undefined>,
-  today: string
+  files: Record<string, string | null | undefined>
 ): { brief: BriefData | null; problems: string[] } {
   const { brief, outline, problems } = checkBrief(raw);
   if (brief || !outline) return { brief, problems };
-  const trip = activeTrip(parseTrips(files["logs/trips.json"] ?? null), today);
   const built = programBriefs(
     files["program/current.yaml"] ?? null,
     files["library/exercises.yaml"] ?? null,
     outline.date,
     {
-      travelRaw: files["program/travel.yaml"] ?? null,
       unavailable: missingStations(readEquipment(files["gym/equipment.yaml"] ?? null)),
-      ...(trip ? { hotel: trip.gym } : {}),
     }
   )[outline.day];
   if (!built || !Object.keys(built.variants).length) return { brief: null, problems };
@@ -56,7 +45,7 @@ export function resolveBrief(
 }
 
 /** The same, for the routes: reads what it needs. `found` is false when there's no brief file. */
-export async function readDayBrief(date: string, today: string): Promise<{ found: boolean; brief: BriefData | null }> {
+export async function readDayBrief(date: string): Promise<{ found: boolean; brief: BriefData | null }> {
   const path = `logs/briefs/${date}.json`;
   const { files } = await readMany([path, ...DAY_BRIEF_PATHS], []);
   const text = files[path];
@@ -67,5 +56,5 @@ export async function readDayBrief(date: string, today: string): Promise<{ found
   } catch {
     // Not JSON: no day to build from, so the same "couldn't be read" as any broken brief.
   }
-  return { found: true, brief: resolveBrief(raw, files, today).brief };
+  return { found: true, brief: resolveBrief(raw, files).brief };
 }

@@ -2,13 +2,16 @@ import { epley } from "./history";
 import type { LoggedSet } from "./metrics";
 
 /**
- * One line under each exercise on Last session: how it went against your own history.
+ * One line under each exercise on Last session: how it went against your own history, and
+ * against what the day asked for.
  *
  *   new      a best estimated 1RM, over every earlier session of this exercise
  *   up       better than last time (1RM up 3% or more, or more reps when unweighted)
  *   ontrack  within 3% of last time
- *   down     3-10% under last time
- *   phoned   10%+ under last time, two or more sets fewer, or every set at RPE 6 or less
+ *   down     more than 3% under last time, when there's no plan to say that was fine
+ *   phoned   fewer sets than programmed, and by two or more, or 10%+ lighter, or every set
+ *            at RPE 6 or less. Never when the programmed sets were done, and never when
+ *            there's no telling what was programmed.
  *   first    nothing to compare with yet
  *
  * A session the coach made lighter on purpose is on track when it kept at least half the
@@ -53,16 +56,19 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 /**
  * `previous`: the last earlier session of this exercise (null if none).
  * `bestBefore`: the best estimated 1RM in every earlier session.
- * `lighter`: the coach planned this session light (a deload, or a lift after time off).
+ * `asked.lighter`: the coach planned this session light (a deload, or after time off).
+ * `asked.away`: done traveling, on whatever was there, so it isn't compared with anything.
+ * `asked.planned`: how many sets were programmed, when that's known.
  */
 export function verdict(
   sets: LoggedSet[],
   previous: LoggedSet[] | null,
   bestBefore: number | null,
-  lighter = false
+  asked: { lighter?: boolean; away?: boolean; planned?: number | null } = {}
 ): Verdict | null {
   const now = work(sets);
   if (!now.length) return null;
+  if (asked.away) return { kind: "ontrack", text: `On the road: ${plural(now.length, "set")} done` };
   if (!previous || !work(previous).length) return { kind: "first", text: "First time logged: this is the baseline" };
 
   const before = work(previous);
@@ -71,14 +77,23 @@ export function verdict(
 
   if (e1 && bestBefore && e1 > bestBefore) return { kind: "new", text: `New best: 1RM ~${e1}, up from ~${bestBefore}` };
 
-  if (lighter && keptEnough(now, before))
+  if (asked.lighter && keptEnough(now, before))
     return { kind: "ontrack", text: `Lighter on purpose: ${plural(now.length, "set")}, ${before.length} last time` };
 
-  const rpes = now.map((s) => s.rpe).filter((r): r is number => typeof r === "number");
-  if (rpes.length === now.length && rpes.every((r) => r <= 6))
-    return { kind: "phoned", text: "Phoned it in: every set at RPE 6 or less. Go heavier next time" };
-  if (now.length <= before.length - 2)
-    return { kind: "phoned", text: `Phoned it in: ${now.length} sets, ${before.length} last time` };
+  const planned = asked.planned ?? null;
+  const short = planned != null && now.length < planned;
+  const all =
+    planned != null && !short ? (planned === 1 ? "The planned set is done" : `All ${planned} planned sets done`) : null;
+  if (short) {
+    const rpes = now.map((s) => s.rpe).filter((r): r is number => typeof r === "number");
+    if (now.length <= planned - 2)
+      return { kind: "phoned", text: `Phoned it in: ${now.length} of ${planned} planned sets` };
+    if (rpes.length === now.length && rpes.every((r) => r <= 6))
+      return {
+        kind: "phoned",
+        text: `Phoned it in: ${now.length} of ${planned} planned sets, all at RPE 6 or less. Go heavier next time`,
+      };
+  }
 
   // Weighted: 1RM against last time. Otherwise reps (or time) against last time.
   const [a, b, unit] =
@@ -92,7 +107,13 @@ export function verdict(
   const said = (n: number) => (unit === "1RM" ? `~${n}` : `${n} ${unit}`);
   const vs = unit === "1RM" ? `1RM ${said(a)} vs ${said(b)}` : `${said(a)} vs ${said(b)}`;
   if (d >= 0.03) return { kind: "up", text: `Up from last time: ${vs}` };
-  if (d <= -0.1) return { kind: "phoned", text: `Phoned it in: ${vs} last time` };
-  if (d < -0.03) return { kind: "down", text: `A bit under last time: ${vs}` };
+  // Reps and seconds are totals, so a missing set isn't also counted as lighter work.
+  const lighterWork = unit === "1RM" ? d : (a / now.length - b / before.length) / (b / before.length);
+  if (short && lighterWork <= -0.1)
+    return { kind: "phoned", text: `Phoned it in: ${now.length} of ${planned} planned sets, ${vs} last time` };
+  if (d < -0.03)
+    return all
+      ? { kind: "ontrack", text: `${all}. ${vs} last time` }
+      : { kind: "down", text: `${d <= -0.1 ? "Under" : "A bit under"} last time: ${vs}` };
   return { kind: "ontrack", text: `Stayed on track: ${vs}` };
 }

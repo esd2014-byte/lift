@@ -13,8 +13,8 @@ A mix, chosen by Eli (2026-10-18). The routine writes today's pick and an `alter
 block for the other **full** days, with the same rules as today: injury cards,
 history, ratings, real weights. The app builds the **short** days, and any day the
 brief left out, by rule (`web/lib/programDay.ts`): As planned is the program; Beast
-mode is +1 set on anchors plus a short day's opener; Quick is the first block; Traveling
-is converted with the travel substitution map for the trip's hotel gym. Rule-built days
+mode is +1 set on anchors plus a short day's opener; Quick is the first block. (Traveling
+was a converted variant until 2026-12; it's now a switch on any variant, `web/lib/travel.ts`.) Rule-built days
 are labelled "from the program" and carry a warning that the coach's adjustments
 aren't in them.
 

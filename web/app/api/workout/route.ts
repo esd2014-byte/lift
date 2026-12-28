@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { logged } from "@/lib/log";
 import { publicMessage } from "@/lib/errors";
 import { requireAuth } from "@/lib/guard";
-import { readFile, updateFile } from "@/lib/store";
+import { readFile, readMany, updateFile } from "@/lib/store";
 import { todayISO } from "@/lib/date";
 import { parseDayNames } from "@/lib/program";
 import { dayTitle } from "@/lib/session";
@@ -12,11 +12,13 @@ import { syncAll } from "@/lib/sync";
 import { closeUnended, end, parseLog, start, type WorkoutEntry } from "@/lib/workouts";
 import { STARTABLE, type BriefData } from "@/lib/types";
 import { readDayBrief } from "@/lib/dayBrief";
-import { withGuessedLoads } from "@/lib/loadGuess";
+import { GUESS_PATHS, guessInputs, withGuessedLoads } from "@/lib/loadGuess";
 import { upsertJsonDay } from "@/lib/dailyLog";
 import { programBriefs } from "@/lib/programDay";
 import { missingStations, readEquipment } from "@/lib/gym";
-import { activeTrip, parseTrips } from "@/lib/trips";
+import { travelBrief } from "@/lib/travel";
+import { SWAP_PATHS, travelSwaps } from "@/lib/travelSwaps";
+import { plannedSets } from "@/lib/planned";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -31,7 +33,8 @@ const VARIANTS = "logs/variants.json";
  *           where it will be done: a "Today" routine in Hevy with target weights,
  *           and the day's session on the Voltra. With `day`, the athlete overrode
  *           the coach's pick: that program day is built from the program instead
- *           of the brief, and the log says it was off-plan.
+ *           of the brief, and the log says it was off-plan. With `travel`, the
+ *           Voltra lifts are swapped for Hevy ones and nothing goes to the Voltra.
  *   end     records the elapsed time, then pulls Hevy and Voltra so today's work
  *           counts today rather than after tomorrow's early-morning sync.
  *   close   closes a workout that was never ended, without inventing a duration.
@@ -47,12 +50,16 @@ async function handlePOST(req: NextRequest) {
       variant?: string;
       briefDate?: string;
       day?: string;
+      travel?: boolean;
     };
     const now = new Date().toISOString();
     const json = (log: WorkoutEntry[]) => JSON.stringify(log, null, 2) + "\n";
 
     if (body.action === "start") {
-      const variant = String(body.variant ?? "");
+      // A page opened before Traveling became a switch still sends it as the variant.
+      const old = body.variant === "travel";
+      const variant = old ? "full" : String(body.variant ?? "");
+      const travel = old || body.travel === true;
       if (!(STARTABLE as readonly string[]).includes(variant)) {
         return NextResponse.json({ error: "unknown variant" }, { status: 400 });
       }
@@ -63,21 +70,16 @@ async function handlePOST(req: NextRequest) {
         // A program day other than the coach's pick: the coach's own version of it
         // when today's brief wrote one, otherwise built by rule from the program.
         const date = /^\d{4}-\d{2}-\d{2}$/.test(body.briefDate ?? "") ? body.briefDate! : today;
-        const [programRaw, libraryRaw, travelRaw, { brief: checked }, equipmentRaw, tripsRaw] = await Promise.all([
+        const [programRaw, libraryRaw, { brief: checked }, equipmentRaw] = await Promise.all([
           readFile("program/current.yaml"),
           readFile("library/exercises.yaml"),
-          readFile("program/travel.yaml"),
-          readDayBrief(date, today),
+          readDayBrief(date),
           readFile("gym/equipment.yaml"),
-          readFile("logs/trips.json"),
         ]);
         const unavailable = missingStations(readEquipment(equipmentRaw));
-        const trip = activeTrip(parseTrips(tripsRaw), today);
         const plan = programBriefs(programRaw, libraryRaw, today, {
           brief: checked,
-          travelRaw,
           unavailable,
-          ...(trip ? { hotel: trip.gym } : {}),
         })[body.day];
         if (!plan) return NextResponse.json({ error: `no Day ${body.day} in the program` }, { status: 404 });
         if (!plan.variants[variant]) return NextResponse.json({ error: "variant not in that day" }, { status: 400 });
@@ -86,7 +88,7 @@ async function handlePOST(req: NextRequest) {
       } else {
         const date = /^\d{4}-\d{2}-\d{2}$/.test(body.briefDate ?? "") ? body.briefDate! : today;
         const [{ found, brief: checked }, programRaw] = await Promise.all([
-          readDayBrief(date, today),
+          readDayBrief(date),
           readFile("program/current.yaml"),
         ]);
         if (!found) return NextResponse.json({ error: `no brief for ${date}` }, { status: 404 });
@@ -95,6 +97,10 @@ async function handlePOST(req: NextRequest) {
         if (!brief.variants?.[variant]) return NextResponse.json({ error: "variant not in brief" }, { status: 400 });
         dayNames = parseDayNames(programRaw);
       }
+
+      const { files } = await readMany([...SWAP_PATHS, ...GUESS_PATHS], []);
+      // Same workout, same intensity: only the Voltra lifts change, and all of it is in Hevy.
+      if (travel) brief = travelBrief(brief, travelSwaps(files, [brief]));
 
       const day = dayTitle(brief, brief.variants[variant], dayNames);
       const offPlan = body.day ? { off_plan: true } : {};
@@ -107,6 +113,8 @@ async function handlePOST(req: NextRequest) {
         started_at: now,
         ...offPlan,
         ...(light ? { deload: true } : {}),
+        ...(travel ? { travel: true } : {}),
+        planned: plannedSets(brief.variants[variant].rows, guessInputs(files)),
       };
       // Each log is re-read inside its update, so a concurrent write can't be lost.
       await Promise.all([
@@ -118,13 +126,14 @@ async function handlePOST(req: NextRequest) {
         // The committed choice, in the file the coach already reads.
         updateFile(
           VARIANTS,
-          (cur) => upsertJsonDay(cur, { date: today, variant, day, at: now, ...offPlan }),
-          `Variant ${today}: ${body.day ? `${day} (off-plan)` : variant}`
+          (cur) =>
+            upsertJsonDay(cur, { date: today, variant, day, at: now, ...offPlan, ...(travel ? { travel: true } : {}) }),
+          `Variant ${today}: ${body.day ? `${day} (off-plan)` : variant}${travel ? ", traveling" : ""}`
         ),
       ]);
 
       const [hevy, voltra] = await Promise.all([
-        pushHevyRoutine(brief, variant, dayNames),
+        pushHevyRoutine(brief, variant, dayNames, undefined, travel),
         pushVoltraSession(brief, variant, dayNames),
       ]);
       return NextResponse.json({ ok: true, entry, hevy, voltra });

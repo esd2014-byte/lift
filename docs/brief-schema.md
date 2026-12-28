@@ -26,8 +26,7 @@ the variant controls. Never skip the `.md` — it is the part a human reads.
     "full":    { "label": "Full",       "meta": "15-20 min · as programmed", "duration": "15-20 min", "note": null, "rows": [...] },
     "beast":   { "label": "Beast mode", "meta": "60 min · promote to Day A", "duration": "55-65 min",
                  "note": {"kind": "accent", "text": "..."}, "rows": [...] },
-    "minimum": { "label": "Minimum",    "meta": "8 min · first superset",    "duration": "8 min",     "note": {...}, "rows": [...] },
-    "travel":  { "label": "Traveling",  "meta": "hotel or no kit",           "duration": "12-15 min", "note": {...}, "rows": [...] }
+    "minimum": { "label": "Minimum",    "meta": "8 min · first superset",    "duration": "8 min",     "note": {...}, "rows": [...] }
   }
 }
 ```
@@ -44,7 +43,7 @@ A row:
 `note.kind` is `"accent"` (useful) or `"warn"` (a caution).
 
 **Variant names are the app's, not the brief's.** The app always shows the variant keys
-as As planned (`full`), Beast mode (`beast`), Quick (`minimum`), Traveling (`travel`)
+as As planned (`full`), Beast mode (`beast`), Quick (`minimum`)
 and Rest day, so the words never change day to day. `label` is kept for older briefs
 and ignored. Put what's different about the variant today in `meta` ("15 min · the
 anchor only"): that line is shown under the name.
@@ -109,7 +108,7 @@ Optional. The coach's version of every **full** program day other than today's
 ```json
 "alternates": {
   "B": { "day_name": "Pull", "day_type": "real", "headline": "…",
-         "variants": { "full": {…}, "beast": {…}, "minimum": {…}, "travel": {…} } }
+         "variants": { "full": {…}, "beast": {…}, "minimum": {…} } }
 }
 ```
 
@@ -117,7 +116,7 @@ Same variant shape and rules as today's (real loads, injury cards, tolerance rat
 real weights). `hevy_routine` defaults to that day's routine. Short days aren't
 written: the app builds them, and any missing day, by rule from the program (As
 planned; Beast mode +1 set on anchors and a short day's opener; Quick = the first
-block, 3 sets; Traveling converted with `program/travel.yaml`). A bad alternate is
+block, 3 sets). A bad alternate is
 dropped on its own and never sinks today's brief.
 
 ## Variant rules
@@ -130,11 +129,14 @@ dropped on its own and never sinks today's brief.
   and cap the RPE if he's coming off a layoff or the lift is uncalibrated — "feeling
   great" after four days off is exactly when he'd hurt himself on an anchor.
 - **minimum** — the one thing that matters today, 3 sets. Name why in `note`.
-- **travel** — no home gym. Substitute against what a hotel gym plausibly has, or
-  bodyweight and bands. Keep the movement pattern.
+
+There is no travel variant. Traveling is a switch in the app: it keeps the day and the
+intensity, and swaps each Voltra row for the Hevy exercise in `program/travel.yaml`
+`hevy_swaps` (library id -> exact Hevy title), or the cable exercise it's mapped to.
+Always write the home session. An older brief's `travel` variant is ignored.
 
 Omit a variant entirely rather than inventing a hollow one. The app renders whatever
-is present, in the order full → beast → minimum → travel.
+is present, in the order full → beast → minimum.
 
 ## What the athlete tells the coach
 
@@ -149,11 +151,10 @@ Two logs the app writes and the routine reads before the digests:
   The standing rules in `athlete/injuries.yaml` sit under the same id and apply only
   while that injury is active.
 
-- `logs/trips.json`: `[{id, from, to, place?, gym: {type, db_max_lb, kettlebells},
-  days: [{date, day}]}]`. Trips planned in the app. `gym.type` is one of
-  `machines_cardio`, `full_gym`, `db_only`, `bodyweight`; `day` is a program day letter
-  or `rest`. On a trip day, the pick is that day's planned session, converted for that
-  hotel gym; a planned `rest` is a rest day, not a miss.
+- `logs/trips.json`: `[{id, from, to, place?, days: [{date, day}]}]`. Trips planned in
+  the app. `day` is a program day letter or `rest`. On a trip day, the pick is that day's
+  planned session, and Traveling starts switched on; a planned `rest` is a rest day, not a miss.
 
 `logs/variants.json` and `logs/workouts.json` carry `off_plan: true` and the `day`
-when he trained a program day other than the brief's.
+when he trained a program day other than the brief's, and `travel: true` when he trained
+away from home. `logs/workouts.json` also carries `planned`, the sets each lift asked for.

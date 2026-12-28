@@ -5,14 +5,6 @@ import { useRouter } from "next/navigation";
 import { didntSave, postJson } from "@/lib/postJson";
 import type { Trip } from "@/lib/trips";
 
-const GYMS = [
-  ["machines_cardio", "Machines + cardio"],
-  ["full_gym", "Full gym"],
-  ["db_only", "Dumbbells only"],
-  ["bodyweight", "Bodyweight only"],
-] as const;
-const gymName = (type: string) => GYMS.find(([k]) => k === type)?.[1] ?? type;
-
 const day = (iso: string) =>
   new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", {
     weekday: "short",
@@ -22,9 +14,9 @@ const day = (iso: string) =>
   });
 
 /**
- * The Hotel section: plan a trip (dates, what the hotel gym has), see the session
- * proposed for each day, change any of them, or come home early. The coach plans
- * each trip morning from this; Today opens on Traveling while you're away.
+ * The Hotel section: plan a trip, see the session proposed for each day, change any of
+ * them, or come home early. The coach plans each trip morning from this; Today opens with
+ * Traveling switched on while you're away.
  */
 export default function Trips({
   initial,
@@ -97,9 +89,6 @@ function PlanTrip({
   const [from, setFrom] = useState(today);
   const [to, setTo] = useState(today);
   const [place, setPlace] = useState("");
-  const [type, setType] = useState<string>("machines_cardio");
-  const [dbMax, setDbMax] = useState("");
-  const [kb, setKb] = useState(false);
   const [saving, setSaving] = useState(false);
 
   return (
@@ -124,28 +113,6 @@ function PlanTrip({
           placeholder="City or hotel"
         />
       </label>
-      <p className="label" style={{ marginTop: 12 }}>
-        What&apos;s in the hotel gym?
-      </p>
-      <div className="chips" role="group" aria-label="Hotel gym">
-        {GYMS.map(([k, label]) => (
-          <button key={k} type="button" className="chip" aria-pressed={type === k} onClick={() => setType(k)}>
-            {label}
-          </button>
-        ))}
-      </div>
-      {type !== "bodyweight" && (
-        <label style={{ display: "block", marginTop: 10 }}>
-          <span className="label">heaviest dumbbell (lb, if you know)</span>
-          <input className="wideinput" inputMode="decimal" value={dbMax} onChange={(e) => setDbMax(e.target.value)} />
-        </label>
-      )}
-      {type !== "bodyweight" && (
-        <label className="check">
-          <input type="checkbox" checked={kb} onChange={(e) => setKb(e.target.checked)} />
-          <span>It has kettlebells</span>
-        </label>
-      )}
       <div className="photorow" style={{ marginTop: 10 }}>
         <button className="btn quiet" onClick={onCancel}>
           Cancel
@@ -160,11 +127,6 @@ function PlanTrip({
               from,
               to,
               ...(place.trim() ? { place: place.trim() } : {}),
-              gym: {
-                type,
-                db_max_lb: Number(dbMax) > 0 ? Number(dbMax) : null,
-                kettlebells: type !== "bodyweight" && kb,
-              },
             });
             setSaving(false);
           }}
@@ -195,14 +157,6 @@ function TripCard({
     return () => clearTimeout(timer);
   }, [confirm]);
 
-  const gym = [
-    gymName(t.gym.type),
-    t.gym.db_max_lb ? `dumbbells to ${t.gym.db_max_lb} lb` : "",
-    t.gym.kettlebells ? "kettlebells" : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-
   return (
     <article className="card trip">
       <div className="injury-head">
@@ -210,7 +164,7 @@ function TripCard({
         <span className={`pill ${active ? "due" : "ok"}`}>{active ? "away now" : "upcoming"}</span>
       </div>
       <p className="sub" style={{ marginTop: 2 }}>
-        {day(t.from)} – {day(t.to)} · {gym}
+        {day(t.from)} – {day(t.to)}
       </p>
       <ol className="tripdays">
         {t.days.map((d) => (
@@ -233,7 +187,7 @@ function TripCard({
         ))}
       </ol>
       <p className="hint">
-        Sessions are converted for the hotel gym. Change any day; the coach plans each morning from this.
+        Traveling switches on by itself on these days. Change any day; the coach plans each morning from this.
       </p>
       <button
         className={`btn block ${confirm ? "danger" : "quiet"}`}

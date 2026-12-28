@@ -52,7 +52,8 @@ flowchart LR
    makes the later runs retries. The brief has a prose part and a JSON part that follows
    [a documented schema](docs/brief-schema.md).
 3. **At the gym.** The app shows the coach's pick and lets you swap variants (as
-   planned, beast mode, quick, traveling, can't train) or pick any other program day:
+   planned, beast mode, quick, can't train), switch on Traveling to swap the Voltra
+   lifts for Hevy ones, or pick any other program day:
    the coach's own version for full days, built by rule from the program for the rest
    ([ADR 0007](docs/adr/0007-coach-writes-full-days-app-builds-the-rest.md)). **Start** writes the
    routine into Hevy and the session onto the Voltra, with the weights, so both are
@@ -62,8 +63,8 @@ flowchart LR
    tracked as cards with updates until they resolve. The next morning's brief reads
    both before it reads the data.
 5. **Around it.** The Gym tab holds the home equipment (the only weights the coach may
-   prescribe) and which exercises are in rotation. A trip sets the dates away and the
-   hotel's gym, proposes a session per day, and converts each one for that gym.
+   prescribe) and which exercises are in rotation. A trip sets the dates away and
+   proposes a session per day; Traveling starts switched on while it lasts.
 6. **Always.** The week strip counts distinct training days against a weekly
    target, and a Strength Index tracks estimated 1RM across four anchor lifts.
 
@@ -131,7 +132,9 @@ web/                    Next.js app (App Router), API routes, crons
   lib/metrics.ts        streak and strength-index computation
   lib/loadGuess.ts      calibration loads when the brief leaves one out
   lib/weights.ts        the loads that exist in the gym; guesses round down to one
-  lib/programDay.ts     program days and their rule-built variants (incl. hotel conversion)
+  lib/programDay.ts     program days and their rule-built variants
+  lib/travel.ts         the Traveling switch: Voltra lifts swapped for Hevy ones
+  lib/planned.ts        what a session asked for, to judge it by
   lib/recent.ts         last session, last date per day, questions from the logs
   lib/gym.ts            equipment and exercise-rotation edits that keep the YAML's comments
   lib/trips.ts          trips: proposed sessions per day, overrides, home early

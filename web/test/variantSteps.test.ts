@@ -73,7 +73,7 @@ test("harder adds a set to every lift", () => {
 
 test("withSteps adds both only when there's a coach's pick", () => {
   assert.deepEqual(Object.keys(withSteps({ full })), ["full", "shorter", "harder"]);
-  assert.deepEqual(Object.keys(withSteps({ travel: full })), ["travel"]);
+  assert.deepEqual(Object.keys(withSteps({ minimum: full })), ["minimum"]);
 });
 
 const total = (v: Variant) => v.rows.reduce((n, r) => n + Number(r.reps.split(" ")[0]), 0);
