@@ -274,6 +274,15 @@ test("session log: any past session opens and can be fixed, without touching the
   assert.equal(after.exercises.length, 2, "the rest of the day is still there");
   assert.equal((await loadDay()).sessions.length, recent, "no made-up session among the recent ones");
 
+  // Everything removed: the day opens empty, not as an error, so it can be put back.
+  for (const exercise of [press.name, row.name])
+    assert.equal((await call(correction, { ...fix, exercise, sets: [] })).status, 200);
+  const emptied = await look(`?date=${D}`);
+  assert.equal(emptied.status, 200);
+  assert.deepEqual(emptied.json.day.exercises, []);
+  assert.equal((await call(correction, fix)).status, 200);
+  assert.equal((await look(`?date=${D}`)).json.day.exercises.length, 1);
+
   const old = (await look("?date=2022-01-04&old=1")).json.day;
   assert.deepEqual(
     old.exercises.map((e: { name: string; sets: unknown }) => [e.name, e.sets]),

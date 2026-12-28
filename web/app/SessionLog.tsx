@@ -55,9 +55,16 @@ export default function SessionLog({
   const [older, setOlder] = useState<"idle" | "loading" | "failed">("idle");
 
   // The page's own list is the fresher one: a workout just finished is only in there.
-  const listed = every ? [...dates, ...every.filter((d) => d.old || !dates.some((x) => x.date === d.date))] : dates;
+  const known = every ? [...dates, ...every.filter((d) => d.old || !dates.some((x) => x.date === d.date))] : dates;
   const key = pick ?? days[0]?.date ?? null;
   const old = !!key?.startsWith("old:");
+  // Removing a day's only exercise takes it off the list; it stays while it's the one open.
+  const listed =
+    key && !old && !known.some((d) => keyOf(d) === key)
+      ? [{ date: key, day: null }, ...known].sort((a, b) =>
+          !!a.old === !!b.old ? (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) : a.old ? 1 : -1
+        )
+      : known;
   const day = key ? (days.find((d) => d.date === key) ?? read[key]) : undefined;
   const date = key?.replace("old:", "") ?? null;
   const today = noteDates[0];
@@ -222,7 +229,7 @@ function Day({
           ))}
         </ol>
       ) : (
-        <p className="sub">Started in Lift; no sets synced.</p>
+        <p className="sub">{day.day ? "Started in Lift; no sets synced." : "No sets logged."}</p>
       )}
       {readOnly ? (
         <p className="hint">From the app you used before Hevy: to look at, not to edit.</p>

@@ -55,7 +55,8 @@ export async function sessionDay(date: string): Promise<DayDetail | null> {
   const briefPath = `logs/briefs/${date}.json`;
   const { all, corrections, files, workouts } = await everything([briefPath]);
   const onDay = (s: { date: string }) => s.date === date;
-  if (![...all.hevy, ...all.voltra, ...workouts].some(onDay)) return null;
+  // A day whose last exercise he removed is still there to open, so it can be put back.
+  if (![...all.hevy, ...all.voltra, ...workouts, ...corrections].some(onDay)) return null;
   const plan = plannedFor(
     { workouts: workouts.filter(onDay), hevyTitles: all.hevy.filter(onDay).map((s) => s.title) },
     files[briefPath],
