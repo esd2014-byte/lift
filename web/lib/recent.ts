@@ -166,7 +166,8 @@ const on = (day: string) => (day === "today" ? "today" : `on ${day}`);
 // ---------------------------------------------------------------- one day, set by set
 
 export type DayExercise = {
-  source: "hevy" | "voltra";
+  /** "old": the app used before Hevy (lib/oldLog.ts), to look at only. */
+  source: "hevy" | "voltra" | "old";
   name: string;
   sets: LoggedSet[];
   /** No per-set detail in the log (older than two weeks): sets rebuilt from the summary. */
@@ -196,6 +197,23 @@ export function loggedDates(
     .sort()
     .reverse()
     .slice(0, n);
+}
+
+/** One entry in the Session log's list. `old`: from the app used before Hevy. */
+export type SessionDate = { date: string; day: string | null; old?: boolean };
+
+/** Every day anything was logged, newest first, each with what it was called. */
+export function sessionDates(
+  hevy: DigestSession[],
+  voltra: VoltraSession[],
+  workouts: WorkoutEntry[],
+  today: string
+): SessionDate[] {
+  const names = new Map<string, string>();
+  for (const v of voltra) names.set(v.date, "Voltra only");
+  for (const s of hevy) names.set(s.date, s.title?.replace(/^Today:\s*/, "") || "Hevy");
+  for (const w of workouts) names.set(w.date, w.day);
+  return loggedDates(hevy, voltra, workouts, today, Infinity).map((date) => ({ date, day: names.get(date) ?? null }));
 }
 
 /** A Hevy exercise's sets, or rebuilt from the summary when the log kept no detail. */

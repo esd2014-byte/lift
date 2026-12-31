@@ -3,18 +3,14 @@ import { logged } from "@/lib/log";
 import { publicMessage } from "@/lib/errors";
 import { requireAuth } from "@/lib/guard";
 import { updateFile } from "@/lib/store";
-import { todayISO } from "@/lib/date";
+import { isPastDate, todayISO } from "@/lib/date";
 import { addCorrection, checkSet, MAX_SETS, type Correction } from "@/lib/corrections";
-import { noteDates } from "@/lib/recent";
 
 export const dynamic = "force-dynamic";
 
-/** How far back a day can be fixed: the stretch the digests keep every set for. */
-const CORRECTABLE_DAYS = 14;
-
 /**
  * Fix what a log says happened, one exercise at a time: the sets that were really
- * done, or none (it didn't happen), or an exercise the log missed. Hevy and Beyond+
+ * done, or none (it didn't happen), or an exercise the log missed. Any past day. Hevy and Beyond+
  * aren't touched; the fix goes to logs/corrections.json, which the app and the
  * morning coach read on top of the logs.
  */
@@ -24,8 +20,7 @@ async function handlePOST(req: NextRequest) {
   try {
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
     const date = typeof body.date === "string" ? body.date : "";
-    if (!noteDates(todayISO(), CORRECTABLE_DAYS).includes(date))
-      return NextResponse.json({ error: "only the last two weeks can be fixed" }, { status: 400 });
+    if (!isPastDate(date, todayISO())) return NextResponse.json({ error: "that isn't a past date" }, { status: 400 });
     const source = body.source === "hevy" || body.source === "voltra" ? body.source : null;
     if (!source) return NextResponse.json({ error: "say whether it was Hevy or the Voltra" }, { status: 400 });
     const exercise = typeof body.exercise === "string" ? body.exercise.trim().slice(0, 80) : "";

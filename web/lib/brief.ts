@@ -115,6 +115,10 @@ function daysBefore(iso: string, n: number) {
   return d.toISOString().slice(0, 10);
 }
 
+/** The oldest day a digest covers: its first session, or two weeks back if that's earlier. */
+const windowStart = (sessions: Array<{ date: string }> | undefined, today: string) =>
+  (sessions ?? []).reduce((m, s) => (s.date < m ? s.date : m), daysBefore(today, 14));
+
 export async function loadDay(): Promise<DayState> {
   const today = todayISO();
 
@@ -158,7 +162,17 @@ export async function loadDay(): Promise<DayState> {
   );
   // What the athlete fixed by hand wins over what the apps recorded, everywhere.
   const corrections = parseCorrections(files["logs/corrections.json"] ?? null);
-  const fixed = applyCorrections(hevy?.sessions ?? [], voltra?.sessions ?? [], corrections);
+  // The recent window gets only the fixes inside it: one for an older day has no session to
+  // land on here, and would come back as a workout with just that exercise in it.
+  const oldest = {
+    hevy: windowStart(hevy?.sessions, today),
+    voltra: windowStart(voltra?.sessions, today),
+  };
+  const fixed = applyCorrections(
+    hevy?.sessions ?? [],
+    voltra?.sessions ?? [],
+    corrections.filter((c) => c.date >= oldest[c.source])
+  );
   // Archive plus the recent window, with the same hand fixes applied.
   const archived = <S>(source: "hevy" | "voltra") =>
     years.flatMap((y) => parseJson<{ sessions?: S[] }>(files[historyPath(source, y)])?.sessions ?? []);

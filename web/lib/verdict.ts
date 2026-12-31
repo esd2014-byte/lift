@@ -2,7 +2,7 @@ import { epley } from "./history";
 import type { LoggedSet } from "./metrics";
 
 /**
- * One line under each exercise on Last session: how it went against your own history, and
+ * One line under each exercise in the Session log: how it went against your own history, and
  * against what the day asked for.
  *
  *   new      a best estimated 1RM, over every earlier session of this exercise

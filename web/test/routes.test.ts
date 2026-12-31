@@ -27,6 +27,7 @@ import { POST as tolerance } from "@/app/api/tolerance/route";
 import { POST as workout } from "@/app/api/workout/route";
 import { POST as photo } from "@/app/api/photo/route";
 import { POST as correction } from "@/app/api/correction/route";
+import { GET as sessionLog } from "@/app/api/session-log/route";
 
 // Nothing reads these at import time, only when a test calls in.
 process.env.APP_SECRET = "test secret, not a real one";
@@ -187,7 +188,7 @@ test("corrections: a fix replaces the logged sets everywhere; bad input is refus
     { lb: 70, reps: 7 },
   ];
   const r = await call(correction, { date: s.date, source: "hevy", exercise: ex, sets });
-  // The fixture's sessions are dated 2030: outside the two weeks that can be fixed.
+  // The fixture's sessions are dated 2030, which hasn't happened yet.
   assert.equal(r.status, 400);
 
   // An exercise missing from today's log is added, and everything reads it.
@@ -207,11 +208,100 @@ test("corrections: a fix replaces the logged sets everywhere; bad input is refus
     1,
     "newest replaces"
   );
-  assert.equal((await call(correction, { ...ok, date: "2020-01-01" })).status, 400);
+  assert.equal((await call(correction, { ...ok, date: "2026-02-30" })).status, 400, "not a real date");
   assert.equal((await call(correction, { ...ok, source: "strava" })).status, 400);
   assert.equal((await call(correction, { ...ok, exercise: "" })).status, 400);
   assert.equal((await call(correction, { ...ok, sets: [{ lb: 50 }] })).status, 400, "a set needs reps");
   assert.equal((await call(correction, { ...ok, sets: Array(21).fill({ reps: 5 }) })).status, 400);
+});
+
+// ---- session log ------------------------------------------------------------------------
+async function look(query: string, authed = true) {
+  const headers: Record<string, string> = authed ? { cookie: `pt_session=${issueSession()}` } : {};
+  const res = await sessionLog(new NextRequest(`http://localhost/api/session-log${query}`, { headers }), {});
+  return { status: res.status, json: JSON.parse((await res.text()).replace(/^Not found$/, "{}")) };
+}
+
+test("session log: any past session opens and can be fixed, without touching the recent window", async () => {
+  // Three years back: in no recent window, and in a year file the page itself doesn't read.
+  const D = "2023-03-04";
+  const set_list = [
+    { lb: 50, reps: 10 },
+    { lb: 50, reps: 9 },
+  ];
+  const press = { name: "Bench Press (Dumbbell)", sets: 2, top: { lb: 50, reps: 10 }, set_list };
+  const row = { name: "Dumbbell Row", sets: 2, top: { lb: 50, reps: 10 }, set_list };
+  mkdirSync(join(dir, "logs/hevy/history"), { recursive: true });
+  writeFileSync(
+    join(dir, "logs/hevy/history/2023.json"),
+    JSON.stringify({ sessions: [{ date: D, start: `${D}T12:00:00Z`, title: "Upper", exercises: [press, row] }] })
+  );
+  mkdirSync(join(dir, "history"));
+  writeFileSync(
+    join(dir, "history/old-app.csv"),
+    [
+      "date, block, exercise name, weight, unit, reps, rpe, rir, bodyweight, banded",
+      // Late evening in California is the next day in UTC and New York; it was still Tuesday.
+      "Tue Jan 04 2022 22:18:48 GMT-0800, strength, Bench, 135, lb, 5, 7.5, N/A,  N/A, N/A",
+      "Tue Jan 04 2022 22:18:48 GMT-0800, strength, Bench, 60, kg, 5, N/A, N/A,  N/A, N/A",
+      "Tue Jan 04 2022 22:18:48 GMT-0800, strength, Push Up, 0, lb, 12, N/A, N/A,  N/A, N/A",
+      "Tue Jan 04 2022 22:18:48 GMT-0800, strength, Bench, 135, lb, , N/A, N/A,  N/A, N/A",
+    ].join("\n")
+  );
+
+  const { dates } = (await look("")).json;
+  assert.deepEqual(dates.slice(-2), [
+    { date: D, day: "Upper" },
+    { date: "2022-01-04", day: null, old: true },
+  ]);
+
+  const day = (await look(`?date=${D}`)).json.day;
+  assert.deepEqual(
+    day.exercises.map((e: { name: string; sets: unknown[] }) => [e.name, e.sets.length]),
+    [
+      ["Bench Press (Dumbbell)", 2],
+      ["Dumbbell Row", 2],
+    ]
+  );
+
+  const recent = (await loadDay()).sessions.length;
+  const sets = [{ lb: 60, reps: 8 }];
+  const fix = { date: D, source: "hevy", exercise: "Bench Press (Dumbbell)", sets };
+  assert.equal((await call(correction, fix)).status, 200);
+  const after = (await look(`?date=${D}`)).json.day;
+  assert.deepEqual(after.exercises[0].sets, sets);
+  assert.equal(after.exercises[0].corrected, true);
+  assert.equal(after.exercises.length, 2, "the rest of the day is still there");
+  assert.equal((await loadDay()).sessions.length, recent, "no made-up session among the recent ones");
+
+  // Everything removed: the day opens empty, not as an error, so it can be put back.
+  for (const exercise of [press.name, row.name])
+    assert.equal((await call(correction, { ...fix, exercise, sets: [] })).status, 200);
+  const emptied = await look(`?date=${D}`);
+  assert.equal(emptied.status, 200);
+  assert.deepEqual(emptied.json.day.exercises, []);
+  assert.equal((await call(correction, fix)).status, 200);
+  assert.equal((await look(`?date=${D}`)).json.day.exercises.length, 1);
+
+  const old = (await look("?date=2022-01-04&old=1")).json.day;
+  assert.deepEqual(
+    old.exercises.map((e: { name: string; sets: unknown }) => [e.name, e.sets]),
+    [
+      [
+        "Bench",
+        [
+          { lb: 135, reps: 5, rpe: 7.5 },
+          { lb: 132, reps: 5 },
+        ],
+      ],
+      ["Push Up", [{ lb: null, reps: 12 }]],
+    ]
+  );
+
+  assert.equal((await look("?date=2023-03-05")).status, 404);
+  assert.equal((await look("?date=2023-02-30")).status, 400);
+  assert.equal((await look("?date=../../x")).status, 400);
+  assert.equal((await look("", false)).status, 404, "nothing without a session");
 });
 
 test("day notes: appended; a trained note counts toward the streak", async () => {
@@ -232,7 +322,9 @@ test("day notes: appended; a trained note counts toward the streak", async () =>
   assert.equal(r3.status, 200);
   assert.equal((r3.json.note as { question: string }).question, "One workout, or several?");
   const threeBack = new Date(Date.parse(`${today}T12:00:00Z`) - 3 * 86400000).toISOString().slice(0, 10);
-  assert.equal((await call(dayNote, { text: "x", date: threeBack })).status, 400);
+  assert.equal((await call(dayNote, { text: "x", date: threeBack })).status, 200, "any past day");
+  const tomorrow = new Date(Date.parse(`${today}T12:00:00Z`) + 86400000).toISOString().slice(0, 10);
+  assert.equal((await call(dayNote, { text: "x", date: tomorrow })).status, 400);
 });
 
 // ---- gym ---------------------------------------------------------------------------------

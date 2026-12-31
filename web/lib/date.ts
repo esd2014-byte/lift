@@ -35,6 +35,13 @@ export function todayISO(zone: string = ZONE): string {
   }).format(new Date());
 }
 
+/** A real calendar date, today or earlier. */
+export function isPastDate(iso: string, today: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || iso > today) return false;
+  const d = new Date(`${iso}T12:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso;
+}
+
 export function prettyDate(iso: string, zone: string = ZONE): string {
   // Parse as noon UTC so the date can't slip a day either way.
   return new Intl.DateTimeFormat("en-US", {

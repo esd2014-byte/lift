@@ -5,12 +5,13 @@ import { useRouter } from "next/navigation";
 import { didntSave, postJson } from "@/lib/postJson";
 import type { DayNote } from "@/lib/dayNotes";
 import type { Question } from "@/lib/recent";
+import { shortDate } from "@/lib/shortDate";
 
 const weekday = (iso: string) =>
   new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
 
 /**
- * The athlete's account of a recent day, for the coach. The logs say what the devices
+ * The athlete's account of a day, for the coach. The logs say what the devices
  * recorded; this says what it meant. The questions are what the app couldn't work
  * out from the logs; they sit below the box. Tomorrow's brief reads the notes before it
  * reads the logs.
@@ -19,11 +20,14 @@ export default function DayNotes({
   notes,
   dates,
   questions,
+  focus,
 }: {
   notes: DayNote[];
   /** Dates a note can be for, newest first: today and the two days before. */
   dates: string[];
   questions: Question[];
+  /** The day picked in the log above; the note follows it unless one is half-written. */
+  focus: string | null;
 }) {
   const router = useRouter();
   const box = useRef<HTMLTextAreaElement>(null);
@@ -35,10 +39,24 @@ export default function DayNotes({
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<DayNote[]>([]);
 
-  const label = (d: string) => (d === dates[0] ? "Today" : d === dates[1] ? "Yesterday" : weekday(d));
+  const [followed, setFollowed] = useState(focus);
+  if (focus !== followed) {
+    setFollowed(focus);
+    if (focus && !text.trim()) {
+      setDate(focus);
+      setQuestion(null);
+    }
+  }
+
+  // The day being written about always has its chip, even after another is picked above.
+  const choices = [...new Set([...dates, ...(focus ? [focus] : []), date])].sort().reverse();
+  const label = (d: string) =>
+    d === dates[0] ? "Today" : d === dates[1] ? "Yesterday" : dates.includes(d) ? weekday(d) : shortDate(d, dates[0]);
   const all = [...notes, ...saved];
   const open = questions.filter((q) => !saved.some((n) => n.date === q.date));
-  const recent = all.filter((n) => dates.includes(n.date)).sort((a, b) => (a.logged_at < b.logged_at ? 1 : -1));
+  const recent = all.filter((n) => choices.includes(n.date)).sort((a, b) => (a.logged_at < b.logged_at ? 1 : -1));
+
+  const inText = (d: string) => (dates.slice(0, 2).includes(d) ? label(d).toLowerCase() : label(d));
 
   function answer(q: Question) {
     setQuestion(q.text);
@@ -75,7 +93,7 @@ export default function DayNotes({
         What actually happened
       </p>
       <div className="chips" role="group" aria-label="Which day">
-        {dates.map((d) => (
+        {choices.map((d) => (
           <button key={d} type="button" className="chip" aria-pressed={date === d} onClick={() => setDate(d)}>
             {label(d)}
           </button>
@@ -90,7 +108,7 @@ export default function DayNotes({
         </p>
       )}
       <label htmlFor="daynote" className="sr-only">
-        What happened {label(date).toLowerCase()}
+        What happened: {label(date)}
       </label>
       <textarea
         ref={box}
@@ -103,7 +121,7 @@ export default function DayNotes({
       />
       <label className="check">
         <input type="checkbox" checked={trained} onChange={(e) => setTrained(e.target.checked)} />
-        <span>Count {label(date).toLowerCase()} as a training day</span>
+        <span>Count {inText(date)} as a training day</span>
       </label>
       <button className="btn block quiet" onClick={save} disabled={state === "saving"} style={{ marginTop: 10 }}>
         {state === "saving" ? "Saving…" : "Tell the coach"}
